@@ -20,7 +20,9 @@ def attach(pw):
             continue
         if any("gs-pcbsim.example" in p["url"] for p in pages):
             browser = pw.chromium.connect_over_cdp("http://127.0.0.1:9333")
-            return browser, next(p for c in browser.contexts for p in c.pages if "gs-pcbsim.example" in p.url)
+            page = browser.contexts[0].pages[0]              # the window holds one page
+            page.wait_for_url("**/index.html", timeout=15000)
+            return browser, page
     print("last seen:", pages)
     describe()
     sys.exit("the window never opened the app")
