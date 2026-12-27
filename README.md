@@ -42,7 +42,7 @@ The pictures show `kit-dev-coldfire-xilinx_5213`, a demo board that comes with K
 
 `GS-PCBSIM.exe` is one small file for 64-bit Windows 10 and 11. There is nothing to install, and it works without internet. It shows the same page in its own window, using the Edge WebView2 that Windows already has. Projects are kept in `%LOCALAPPDATA%\GS-PCBSIM`, apart from those saved in a browser.
 
-Every change to the code builds the file and tests it on Windows: open the newest run under [Actions](../../actions/workflows/windows.yml) and download `GS-PCBSIM` (this needs a GitHub sign-in). To build it yourself, install the .NET 8 SDK and run `dotnet build windows/GS-PCBSIM.csproj -c Release -o build`. The file is not signed, so Windows may warn before the first start.
+[Download the latest release](../../releases/latest). GitHub builds the file and tests it on Windows after every change to the code. To build it yourself, install the .NET 8 SDK and run `dotnet build windows/GS-PCBSIM.csproj -c Release -o build`. The file is not signed, so Windows may warn before the first start.
 
 ### Website
 
