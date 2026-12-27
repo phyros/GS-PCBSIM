@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>KiCad board heat and current analyser</title>
+<meta name="claude:search" content="Website that analyses a KiCad project: heat and current on a circuit board, similar to a PCB thermal simulator. It finds the supplies, regulators and loads by itself. It shows a temperature map and the flow of current over each copper layer, ranks narrow necks and vias, and lists part temperatures against their limits. Loads and surroundings can be changed, and a whole KiCad project can be added as a folder, a zip or a board file.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="app.css"></head><body>
+<header id="top" hidden><div><h1 id="name"></h1><p id="sum" role="status"></p></div><button id="back">All projects</button></header>
+<section id="home">
+ <h1>See where a KiCad board gets hot</h1>
+ <p id="lead">Add a project. This page reads the copper, finds the supplies, regulators and loads, then calculates the temperature and the current in every layer.</p>
+ <div id="drop"><p><b>Drop a project folder, a zip or a .kicad_pcb here</b></p>
+  <div class="pick"><label class="btn main" for="dir">Choose project folder<input id="dir" type="file" webkitdirectory multiple></label><label class="btn" for="file">Choose zip or board file<input id="file" type="file" multiple accept=".kicad_pcb,.kicad_sch,.kicad_pro,.zip"></label></div>
+  <p class="soft">Files are read in this browser and are not uploaded or changed. If your zones are not filled, press B in KiCad and save first.</p>
+  <p id="say" role="status"></p><div id="which"></div></div>
+ <h2>Projects</h2><div id="saved"></div><p class="soft" id="where"></p>
+</section>
+<main id="work" hidden>
+<section id="stage" aria-label="Board map">
+ <canvas id="map" tabindex="0" aria-label="Board map. Drag to move, scroll to zoom, arrow keys to move, plus and minus to zoom."></canvas>
+ <div id="bar">
+  <div class="seg" role="group" aria-label="What to show"><button id="v-heat" aria-pressed="true">Temperature</button><button id="v-cur" aria-pressed="false">Current</button></div>
+  <div class="seg" id="layers" role="group" aria-label="Copper layer"></div>
+  <select id="net" aria-label="Net to show" hidden></select>
+ </div>
+ <div id="zoom"><button id="z-in" aria-label="Zoom in">+</button><button id="z-out" aria-label="Zoom out">−</button><button id="z-fit">Fit</button></div>
+ <div id="scale"><span id="lo"></span><i id="ramp"></i><span id="hi"></span></div>
+ <output id="tip" hidden></output>
+ <div id="note" role="status"></div>
+</section>
+<aside>
+ <nav class="tabs" role="tablist"><button role="tab" id="t-power" aria-controls="p-power" aria-selected="true">Power</button><button role="tab" id="t-review" aria-controls="p-review" aria-selected="false">Review</button><button role="tab" id="t-parts" aria-controls="p-parts" aria-selected="false">Parts</button><button role="tab" id="t-weak" aria-controls="p-weak" aria-selected="false">Weak spots</button><button role="tab" id="t-loads" aria-controls="p-loads" aria-selected="false">Conditions</button><button role="tab" id="t-basis" aria-controls="p-basis" aria-selected="false">Basis</button></nav>
+ <div id="p-power" role="tabpanel" aria-labelledby="t-power"></div>
+ <div id="p-review" role="tabpanel" aria-labelledby="t-review" hidden></div>
+ <div id="p-parts" role="tabpanel" aria-labelledby="t-parts" hidden></div>
+ <div id="p-weak" role="tabpanel" aria-labelledby="t-weak" hidden></div>
+ <div id="p-loads" role="tabpanel" aria-labelledby="t-loads" hidden></div>
+ <div id="p-basis" role="tabpanel" aria-labelledby="t-basis" hidden></div>
+</aside>
+</main>
+<script src="example.js"></script><script src="autoload.js"></script><script src="project.js"></script><script src="pdf.js"></script><script src="review.js"></script><script src="app.js"></script></body></html>

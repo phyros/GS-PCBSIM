@@ -1,0 +1,6 @@
+# The example board is private. The page works without it.
+example.js
+board.json
+sample.png
+node_modules/
+.DS_Store
