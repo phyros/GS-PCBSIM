@@ -38,6 +38,14 @@ The pictures show `kit-dev-coldfire-xilinx_5213`, a demo board that comes with K
 
 ## Run it
 
+### Windows application
+
+`GS-PCBSIM.exe` is one small file for 64-bit Windows 10 and 11. There is nothing to install, and it works without internet. It shows the same page in its own window, using the Edge WebView2 that Windows already has. Projects are kept in `%LOCALAPPDATA%\GS-PCBSIM`, apart from those saved in a browser.
+
+Every change to the code builds the file and tests it on Windows: open the newest run under [Actions](../../actions/workflows/windows.yml) and download `GS-PCBSIM` (this needs a GitHub sign-in). To build it yourself, install the .NET 8 SDK and run `dotnet build windows/GS-PCBSIM.csproj -c Release -o build`. The file is not signed, so Windows may warn before the first start.
+
+### Website
+
 Put this folder on any web host. To try it locally, run `python -m http.server` here and open the address it prints. Opening index.html straight from disk does not work, because the page uses a worker.
 
 ## Files
@@ -48,6 +56,7 @@ Put this folder on any web host. To try it locally, run `python -m http.server` 
 - engine.js, worker.js: read .kicad_pcb and .kicad_sch, rasterise copper, solve heat and current.
 - review.js, pdf.js: turn the result into a list of dangers, problems and points to check with fixed rules, and write it as a PDF.
 - example.js, board.json, sample.png: an optional example board with loads reviewed part by part. They are kept out of this public repository, and the page works without them.
+- windows/: the Windows application, and the test that drives it.
 - test/check.js: the solver against known answers. test/auto.js: automatic loads against the reviewed ones.
 
 "Look up with Claude" appears only when the page runs inside Claude.
