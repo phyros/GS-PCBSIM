@@ -84,7 +84,10 @@ sealed class Window : Form
         try
         {
             CoreWebView2Environment.SetLoaderDllFolderPath(Path.Combine(files, "native"));
-            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Home, "data"));      // saved projects live here
+            // --test-port=9333 lets windows/test.py drive the window
+            var port = Environment.GetCommandLineArgs().Where(a => a.StartsWith("--test-port=")).Select(a => a.Substring(12)).FirstOrDefault(a => a.All(char.IsDigit));
+            var options = new CoreWebView2EnvironmentOptions(port == null ? null : "--remote-debugging-port=" + port);
+            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Home, "data"), options);      // saved projects live here
             await view.EnsureCoreWebView2Async(env);
         }
         catch (WebView2RuntimeNotFoundException)

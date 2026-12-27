@@ -1,5 +1,5 @@
 """Runs the built .exe on Windows, analyses a KiCad demo board in it and saves the review as a PDF."""
-import ctypes, json, os, pathlib, subprocess, sys, time, urllib.request
+import ctypes, json, pathlib, subprocess, sys, time, urllib.request
 from playwright.sync_api import sync_playwright
 
 exe, out = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path("test-output").resolve()
@@ -46,7 +46,7 @@ def describe():
 
 
 def start():
-    return subprocess.Popen([str(exe)], env={**os.environ, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": "--remote-debugging-port=9333"})
+    return subprocess.Popen([str(exe), "--test-port=9333"])
 
 
 with sync_playwright() as pw:
