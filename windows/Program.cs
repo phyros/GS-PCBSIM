@@ -1,0 +1,120 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace GsPcbsim;
+
+static class Program
+{
+    static readonly Assembly Me = Assembly.GetExecutingAssembly();
+    public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GS-PCBSIM");
+
+    [STAThread]
+    static void Main()
+    {
+        // The WebView2 libraries are inside this .exe, so load them from there.
+        AppDomain.CurrentDomain.AssemblyResolve += (_, e) =>
+        {
+            using var s = Me.GetManifestResourceStream("lib/" + new AssemblyName(e.Name).Name + ".dll");
+            if (s == null) return null;
+            using var m = new MemoryStream();
+            s.CopyTo(m);
+            return Assembly.Load(m.ToArray());
+        };
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        try { Run(Unpack()); }
+        catch (Exception e) { MessageBox.Show("GS-PCBSIM could not start.\n\n" + e.Message, "GS-PCBSIM", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]        // keeps WebView2 types out of Main, before they can be loaded
+    static void Run(string files) => Application.Run(new Window(files));
+
+    /* Writes the website and the native loader to this user's local folder, once for each build. */
+    static string Unpack()
+    {
+        var folder = Path.Combine(Home, "app-" + Me.ManifestModule.ModuleVersionId.ToString("N"));
+        var done = Path.Combine(folder, "complete");
+        if (!File.Exists(done))
+        {
+            foreach (var name in Me.GetManifestResourceNames().Where(n => n.StartsWith("web/") || n.StartsWith("native/")))
+            {
+                var path = Path.Combine(folder, name.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                using var from = Me.GetManifestResourceStream(name)!;
+                using var to = File.Create(path);
+                from.CopyTo(to);
+            }
+            File.WriteAllText(done, "");
+        }
+        return folder;
+    }
+}
+
+sealed class Window : Form
+{
+    const string Address = "gs-pcbsim.example";           // a reserved name, so it can never be a real address
+    readonly WebView2 view = new() { Dock = DockStyle.Fill };
+    readonly string files;
+
+    public Window(string files)
+    {
+        this.files = files;
+        Text = "GS-PCBSIM";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        StartPosition = FormStartPosition.CenterScreen;
+        var room = Screen.PrimaryScreen.WorkingArea;
+        Size = new Size(Math.Min(room.Width, room.Width * 9 / 10), Math.Min(room.Height, room.Height * 9 / 10));
+        MinimumSize = new Size(420, 480);
+        Controls.Add(view);
+        Load += async (_, _) => await Open();
+    }
+
+    async Task Open()
+    {
+        try
+        {
+            CoreWebView2Environment.SetLoaderDllFolderPath(Path.Combine(files, "native"));
+            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Home, "data"));      // saved projects live here
+            await view.EnsureCoreWebView2Async(env);
+        }
+        catch (WebView2RuntimeNotFoundException)
+        {
+            if (MessageBox.Show("GS-PCBSIM needs Microsoft Edge WebView2, which is missing on this computer.\n\nOpen Microsoft's download page?", "GS-PCBSIM", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                Browse("https://developer.microsoft.com/microsoft-edge/webview2/#download");
+            Close();
+            return;
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show("GS-PCBSIM could not start.\n\n" + e.Message, "GS-PCBSIM", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Close();
+            return;
+        }
+        var web = view.CoreWebView2;
+        web.Settings.IsStatusBarEnabled = false;
+        web.Settings.AreDevToolsEnabled = false;
+        web.SetVirtualHostNameToFolderMapping(Address, Path.Combine(files, "web"), CoreWebView2HostResourceAccessKind.Allow);
+        web.NewWindowRequested += (_, e) => { e.Handled = true; Browse(e.Uri); };
+        web.NavigationStarting += (_, e) =>            // this window shows only the app
+        {
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var to) && to.Host == Address) return;
+            e.Cancel = true;
+        };
+        web.Navigate($"https://{Address}/index.html");
+    }
+
+    static void Browse(string address)
+    {
+        if (address.StartsWith("https://")) Process.Start(new ProcessStartInfo(address) { UseShellExecute = true });
+    }
+}
