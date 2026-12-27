@@ -61,6 +61,7 @@ with sync_playwright() as pw:
     page.wait_for_selector("#pdf", timeout=120000)
     print("result:", page.inner_text("#sum"))
     assert "W on the board" in page.inner_text("#sum")
+    browser.new_browser_cdp_session().send("Browser.setDownloadBehavior", {"behavior": "default"})      # Playwright redirects downloads; undo that
     before = set(downloads.glob("StickHub-review*.pdf"))
     page.click("#pdf")
     for _ in range(40):
@@ -68,6 +69,9 @@ with sync_playwright() as pw:
         if new:
             break
         time.sleep(0.5)
+    if not new:
+        print("error on the page:", page.inner_text("#pdf-err"), "| newest downloads:", sorted(downloads.glob("*"), key=lambda p: -p.stat().st_mtime)[:5])
+        describe()
     assert new and new[0].read_bytes()[:5] == b"%PDF-", "the PDF was not saved"
     print("PDF saved:", new[0], new[0].stat().st_size, "bytes")
     try:
