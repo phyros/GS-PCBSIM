@@ -1,5 +1,5 @@
 """Runs the built .exe on Windows, analyses a KiCad demo board in it and saves the review as a PDF."""
-import os, pathlib, subprocess, sys, time, urllib.request
+import ctypes, json, os, pathlib, subprocess, sys, time, urllib.request
 from playwright.sync_api import sync_playwright
 
 exe, out = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path("test-output").resolve()
@@ -10,17 +10,39 @@ downloads = pathlib.Path.home() / "Downloads"
 
 
 def attach(pw):
-    for _ in range(60):
-        try:
-            browser = pw.chromium.connect_over_cdp("http://127.0.0.1:9333")
-            pages = [p for c in browser.contexts for p in c.pages if "gs-pcbsim.example" in p.url]
-            if pages:
-                return browser, pages[0]
-            browser.close()
-        except Exception:
-            pass
+    pages = None
+    for _ in range(40):
         time.sleep(1)
+        try:
+            pages = json.load(urllib.request.urlopen("http://127.0.0.1:9333/json/list", timeout=2))
+        except OSError as e:
+            pages = str(e)
+            continue
+        if any("gs-pcbsim.example" in p["url"] for p in pages):
+            browser = pw.chromium.connect_over_cdp("http://127.0.0.1:9333")
+            return browser, next(p for c in browser.contexts for p in c.pages if "gs-pcbsim.example" in p.url)
+    print("last seen:", pages)
+    describe()
     sys.exit("the window never opened the app")
+
+
+def describe():
+    """Prints the text of every visible window, to show what went wrong."""
+    user, kind = ctypes.windll.user32, ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def show(w, _):
+        t = ctypes.create_unicode_buffer(2000)
+        user.SendMessageTimeoutW(ctypes.c_void_p(w), 13, 2000, t, 2, 500, None)
+        if t.value and user.IsWindowVisible(ctypes.c_void_p(w)):
+            print("window:", ascii(t.value))
+        return True
+
+    def top(w, x):
+        show(w, x)
+        user.EnumChildWindows(ctypes.c_void_p(w), kind(show), None)
+        return True
+
+    user.EnumWindows(kind(top), None)
 
 
 def start():
