@@ -2,7 +2,45 @@
 
 A static website. Add a KiCad project (folder, zip or `.kicad_pcb`) and see how hot the board gets, how current moves through its copper, and a review of dangers and problems that can be saved as a PDF. Files are read in the browser and are not uploaded.
 
+![Temperature map of a board with the review beside it](docs/temperature-review.png)
+
+## What it does
+
+### Add a KiCad project
+
+Choose the project folder, a zip or the `.kicad_pcb` file. Projects stay saved in that browser. If the schematic is included, the page compares it with the board.
+
+![First screen, with buttons to add a project and a list of saved projects](docs/add-project.png)
+
+### Find the supplies and loads
+
+The page works out where power comes in, which regulators feed which nets and what each part draws, from pin names, net names and part values. Every voltage and current can be corrected, and guesses are marked.
+
+![Power tab with the supply pin, its voltage and the current of each chip](docs/power.png)
+
+### Show the temperature
+
+Heat spreads through the board's own tracks, pours, planes and vias, and leaves by still air and radiation. The picture at the top shows the result, with the hottest parts labelled. Air temperature, mounting and copper thickness can be changed.
+
+### Follow the current through every layer
+
+Colour shows how hard the copper works and arrows show the direction. The narrowest places are ranked against the IPC-2221 guideline for a 10 °C rise, with the voltage lost on each net below them.
+
+![Current spreading through an inner power plane, with weak spots ranked](docs/current.png)
+
+### Review the board and save it as a PDF
+
+Fixed rules look for parts past their limits, copper that is too narrow, missing protection, capacitors and resistors near their ratings, and relay contacts too close to other copper for mains. Each finding says what is wrong, why it matters and what to do.
+
+![Two pages of the PDF review](docs/review-pdf.png)
+
+The pictures show `kit-dev-coldfire-xilinx_5213`, a demo board that comes with KiCad, with loads found automatically and an assumed 12 V supply.
+
+## Run it
+
 Put this folder on any web host. To try it locally, run `python -m http.server` here and open the address it prints. Opening index.html straight from disk does not work, because the page uses a worker.
+
+## Files
 
 - index.html, app.css, app.js: the page. Projects are added on the first screen and kept in the browser.
 - project.js: reads a KiCad folder, zip or board file, and saves projects in the browser (IndexedDB).
@@ -13,6 +51,8 @@ Put this folder on any web host. To try it locally, run `python -m http.server` 
 - test/check.js: the solver against known answers. test/auto.js: automatic loads against the reviewed ones.
 
 "Look up with Claude" appears only when the page runs inside Claude.
+
+## Tests and limits
 
 Run the tests with `node test/check.js` and `node test/auto.js`. There is nothing to install or build.
 
