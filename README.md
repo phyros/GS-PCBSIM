@@ -36,6 +36,10 @@ Fixed rules look for parts past their limits, copper that is too narrow, missing
 
 The pictures show `kit-dev-coldfire-xilinx_5213`, a demo board that comes with KiCad, with loads found automatically and an assumed 12 V supply.
 
+### Use it in English or Spanish
+
+A menu at the top right switches the page, the review and the PDF between English and Spanish. At first it follows the language of the browser or of Windows.
+
 ## Run it
 
 ### Windows application
@@ -56,13 +60,14 @@ Put this folder on any web host. To try it locally, run `python -m http.server` 
 - engine.js, worker.js: read .kicad_pcb and .kicad_sch, rasterise copper, solve heat and current.
 - review.js, pdf.js: turn the result into a list of dangers, problems and points to check with fixed rules, and write it as a PDF.
 - example.js, board.json, sample.png: an optional example board with loads reviewed part by part. They are kept out of this public repository, and the page works without them.
+- i18n.js: the Spanish version of every text, and the language switch.
 - windows/: the Windows application, and the test that drives it.
-- test/check.js: the solver against known answers. test/auto.js: automatic loads against the reviewed ones.
+- test/check.js: the solver against known answers. test/auto.js: automatic loads against the reviewed ones, and pin names read from the schematic. test/language.js: every text has a Spanish version.
 
 "Look up with Claude" appears only when the page runs inside Claude.
 
 ## Tests and limits
 
-Run the tests with `node test/check.js` and `node test/auto.js`. There is nothing to install or build.
+Run the tests with `node test/check.js`, `node test/auto.js` and `node test/language.js`. There is nothing to install or build.
 
 Temperatures are estimates. Currents of chips are typical figures to check against datasheets, and the review does not replace a safety check by a qualified engineer.

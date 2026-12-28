@@ -1,4 +1,5 @@
 "use strict";
+if (typeof module !== "undefined") require("./i18n.js");
 /* Board heat engine: reads a .kicad_pcb, rasterises its copper and solves steady-state heat flow.
    No dependencies; the same file runs in the page's worker and in Node (see test/).
    Units: mm for geometry, SI inside the solver, °C for temperatures. */
@@ -10,11 +11,11 @@ function parseSexp(text) {
   while ((m = re.exec(text))) {
     if (m[2] === "(") stack.push([]);
     else if (m[2] === ")") {
-      if (stack.length < 2) throw new Error("The file is damaged: brackets do not match.");
+      if (stack.length < 2) throw new Error(tr`The file is damaged: brackets do not match.`);
       const x = stack.pop(); stack[stack.length - 1].push(x);
     } else stack[stack.length - 1].push(m[1] !== undefined ? m[1].replace(/\\(.)/g, "$1") : m[3]);
   }
-  if (stack.length !== 1) throw new Error("The file is cut off before its end.");
+  if (stack.length !== 1) throw new Error(tr`The file is cut off before its end.`);
   return stack[0][0];
 }
 const kids = (x, k) => x.filter(y => Array.isArray(y) && y[0] === k);
@@ -67,7 +68,7 @@ function chain(lines) {            // join pieces of Edge.Cuts into closed loops
 
 function readBoard(text, name) {
   const b = parseSexp(text.replace(/\)filter_ratio /g, ")(filter_ratio "));     // some KiCad 9 files lack this bracket
-  if (!b || b[0] !== "kicad_pcb") throw new Error("This is not a KiCad board. Choose the file that ends in .kicad_pcb.");
+  if (!b || b[0] !== "kicad_pcb") throw new Error(tr`This is not a KiCad board. Choose the file that ends in .kicad_pcb.`);
   const netName = {}; for (const n of kids(b, "net")) netName[n[1]] = n[2];
   const net = x => { const n = kid(x, "net"); return n ? (n[2] !== undefined ? n[2] : netName[n[1]] !== undefined ? netName[n[1]] : n[1]) : ""; };
   // copper layers, top to bottom
@@ -143,7 +144,7 @@ function readBoard(text, name) {
     parts.push({ ref: prop("Reference"), val: prop("Value"), fp: String(f[1]).split(":").pop(), x: fx, y: fy, a: fa, back: back ? 1 : 0, box: bx.map(r3), ...((kid(f, "attr") || []).includes("dnp") ? { dnp: 1 } : {}) });
   }
   const outline = chain(edges).map(l => l.flatMap(p => [r3(p[0]), r3(p[1])]));
-  if (!outline.length) throw new Error("The board outline (Edge.Cuts) is missing or not closed, so the board's edge is unknown.");
+  if (!outline.length) throw new Error(tr`The board outline (Edge.Cuts) is missing or not closed, so the board's edge is unknown.`);
   return { name: name || "board", layers, copper, gap, stackInFile, outline, nets, segs, vias, polys, pads, parts, unfilled: zones - filled };
 }
 
@@ -279,7 +280,7 @@ function cg(A, B, x, goal, L = hierarchy(A)) {
     mul(p, q); let pq = 0; for (let i = 0; i < n; i++) pq += p[i] * q[i]; const al = rz / pq;
     for (let i = 0; i < n; i++) { x[i] += al * p[i]; r[i] -= al * q[i]; }
   }
-  throw new Error("The calculation did not settle. The inputs may be extreme.");
+  throw new Error(tr`The calculation did not settle. The inputs may be extreme.`);
 }
 
 /* ---------- 4. Heat network ---------- */
@@ -378,7 +379,7 @@ const ipcAmps = (mm2, outer, rise) => (outer ? 0.048 : 0.024) * rise ** 0.44 * (
 
 function solveNet(b, name, inject, stack, plating, tempC, coarse) {
   const id = b.nets.indexOf(name), nl = b.layers.length, pads = b.pads.filter(p => p.net === id && !p.bare), segs = b.segs.filter(s => s[6] === id), vias = b.vias.filter(v => v[6] === id), polys = b.polys.filter(p => p[1] === id);
-  if (id < 1) throw new Error("The board has no net called " + name + ".");
+  if (id < 1) throw new Error(tr`The board has no net called ${name}.`);
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const see = (x, y, r) => { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); };
   for (const p of pads) see(p.x, p.y, Math.hypot(p.w, p.h) / 2); for (const s of segs) { see(s[1], s[2], s[5]); see(s[3], s[4], s[5]); } for (const v of vias) see(v[0], v[1], v[2]);
   let areaMm = 0; for (const [, , p] of polys) { let a = 0; for (let i = 0, n = p.length; i < n; i += 2) { see(p[i], p[i + 1], 0); a += p[i] * p[(i + 3) % n] - p[(i + 2) % n] * p[i + 1]; } areaMm += Math.abs(a) / 2; }
@@ -410,15 +411,15 @@ function solveNet(b, name, inject, stack, plating, tempC, coarse) {
   const bar = []; for (const v of barrels) for (let j = 0; j + 1 < v.ks.length; j++) { bar.push({ v, l: v.a + j, e: ea.length }); const g = Math.PI * (v.d + plating) * plating * 1e-6 / (rho * stack.gap[v.a + j] * 1e-3); if (v.ks[j] === v.ks[j + 1]) bar.pop(); else add(v.ks[j], v.ks[j + 1], g, -bar.length); }
   // loads
   const B = new Float64Array(M), ask = []; let sum = 0, through = 0;
-  const tie = s => { const [ref, ns] = [s.slice(0, s.lastIndexOf(".")), s.slice(s.lastIndexOf(".") + 1).split("/")]; return ns.map(n => { const k = pin.get(ref + "." + n); if (k === undefined) throw new Error(`${s} is not on ${name}.`); return k; }); };
+  const tie = s => { const [ref, ns] = [s.slice(0, s.lastIndexOf(".")), s.slice(s.lastIndexOf(".") + 1).split("/")]; return ns.map(n => { const k = pin.get(ref + "." + n); if (k === undefined) throw new Error(tr`${s} is not on ${name}.`); return k; }); };
   for (const [s, amps] of Object.entries(inject)) { const ks = tie(s); for (let j = 1; j < ks.length; j++) { ea.push(ks[0]); eb.push(ks[j]); eg.push(1e5); ec.push(-1e9); } B[ks[0]] += amps; sum += amps; through += Math.abs(amps) / 2; ask.push([s, ks[0], amps]); }
-  if (Math.abs(sum) > 1e-6 * Math.max(1, through)) throw new Error(`${name}: the currents do not add up to zero.`);
+  if (Math.abs(sum) > 1e-6 * Math.max(1, through)) throw new Error(tr`${name}: the currents do not add up to zero.`);
   const A = csr(M, ea, eb, eg, ea.length), ref = ask.reduce((a, c) => c[2] > a[2] ? c : a)[1];
   const live = new Uint8Array(M), todo = [ref]; live[ref] = 1; while (todo.length) { const i = todo.pop(); for (let k = A.ptr[i]; k < A.ptr[i + 1]; k++) if (!live[A.col[k]]) { live[A.col[k]] = 1; todo.push(A.col[k]); } }
   const off = ask.filter(a => !live[a[1]]), cut = off.map(a => a[0]);
   if (cut.length) {                 // too coarse a grid can part a fine track, so look closer once; then leave out pins that no copper reaches
     if (h > 0.11 && N < 4e6) return solveNet(b, name, inject, stack, plating, tempC, (coarse || 1) / 2);
-    const lost = off.reduce((a, c) => a + c[2], 0); if (cut.length === ask.length - 1 || Math.abs(lost) > 0.5 * through) throw new Error(`${name}: ${cut.slice(0, 6).join(", ")}${cut.length > 6 ? " and others are" : cut.length > 1 ? " are" : " is"} not joined to the source by copper in this file.`);
+    const lost = off.reduce((a, c) => a + c[2], 0); if (cut.length === ask.length - 1 || Math.abs(lost) > 0.5 * through) throw new Error(cut.length > 6 ? tr`${name}: ${cut.slice(0, 6).join(", ")} and others are not joined to the source by copper in this file.` : cut.length > 1 ? tr`${name}: ${cut.join(", ")} are not joined to the source by copper in this file.` : tr`${name}: ${cut[0]} is not joined to the source by copper in this file.`);
     const rest = Object.fromEntries(Object.entries(inject).filter(([k]) => !cut.includes(k))), src = ask.find(a => a[1] === ref)[0]; rest[src] += lost; const r = solveNet(b, name, rest, stack, plating, tempC, coarse); r.cut = [...(r.cut || []), ...cut]; return r;
   }
   const D = new Float64Array(M); for (let k = 0; k < ea.length; k++) { D[ea[k]] += eg[k]; D[eb[k]] += eg[k]; } for (let i = 0; i < M; i++) if (!live[i]) D[i] += 1; D[ref] += 100;

@@ -17,10 +17,10 @@ class Pdf {
   put(s, x, y, size, { bold = false, color = [0.09, 0.09, 0.08] } = {}) { this.at.push(`BT /F${bold ? 2 : 1} ${size} Tf ${color.join(" ")} rg ${x.toFixed(2)} ${(this.h - y).toFixed(2)} Td <${Pdf.text(s).map(c => c.toString(16).padStart(2, "0")).join("")}> Tj ET`); }
   box(x, y, w, h, color) { this.at.push(`${color.join(" ")} rg ${x.toFixed(2)} ${(this.h - y - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`); }
   picture(jpeg, pw, ph, x, y, w, h) { this.images.push({ jpeg, pw, ph }); this.at.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(this.h - y - h).toFixed(2)} cm /I${this.images.length} Do Q`); }
-  bytes(title) {
+  bytes(title, lang = "en") {
     const enc = new TextEncoder(), parts = [], at = []; let n = 0; const add = p => { const b = typeof p === "string" ? enc.encode(p) : p; parts.push(b); n += b.length; }, obj = (i, ...body) => { at[i] = n; add(i + " 0 obj\n"); body.forEach(add); add("\nendobj\n"); };
     const I = 6, P = I + this.images.length, hex = s => "<feff" + [...Array(s.length)].map((_, i) => s.charCodeAt(i).toString(16).padStart(4, "0")).join("") + ">";
-    add("%PDF-1.4\n"); add(new Uint8Array([37, 226, 227, 207, 211, 10])); obj(1, "<</Type/Catalog/Pages 2 0 R/Lang(en)/ViewerPreferences<</DisplayDocTitle true>>>>"); obj(2, `<</Type/Pages/Count ${this.pages.length}/Kids[${this.pages.map((_, i) => P + 2 * i + " 0 R").join(" ")}]>>`);
+    add("%PDF-1.4\n"); add(new Uint8Array([37, 226, 227, 207, 211, 10])); obj(1, `<</Type/Catalog/Pages 2 0 R/Lang(${lang})/ViewerPreferences<</DisplayDocTitle true>>>>`); obj(2, `<</Type/Pages/Count ${this.pages.length}/Kids[${this.pages.map((_, i) => P + 2 * i + " 0 R").join(" ")}]>>`);
     obj(3, "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>"); obj(4, "<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>"); obj(5, `<</Title ${hex(title)}>>`);
     this.images.forEach((m, i) => obj(I + i, `<</Type/XObject/Subtype/Image/Width ${m.pw}/Height ${m.ph}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${m.jpeg.length}>>stream\n`, m.jpeg, "\nendstream"));
     this.pages.forEach((c, i) => { const s = c.join("\n"); obj(P + 2 * i, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${this.w} ${this.h}]/Contents ${P + 2 * i + 1} 0 R/Resources<</Font<</F1 3 0 R/F2 4 0 R>>/XObject<<${this.images.map((_, k) => `/I${k + 1} ${I + k} 0 R`).join("")}>>>>>>`); obj(P + 2 * i + 1, `<</Length ${s.length}>>stream\n${s}\nendstream`); });

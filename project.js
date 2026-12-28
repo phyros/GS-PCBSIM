@@ -6,12 +6,12 @@ const Project = (() => {
 
   async function unzip(file) {
     const v = new DataView(await file.arrayBuffer()), n = v.byteLength, bytes = (a, l) => new Uint8Array(v.buffer, a, l), out = []; let e = n - 22;
-    while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error(file.name + " is not a zip file I can read.");
-    let at = v.getUint32(e + 16, true), left = v.getUint16(e + 10, true); if (at === 0xffffffff) throw new Error("This zip is in the format for very large archives. Add the project folder instead.");
+    while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error(tr`${file.name} is not a zip file I can read.`);
+    let at = v.getUint32(e + 16, true), left = v.getUint16(e + 10, true); if (at === 0xffffffff) throw new Error(tr`This zip is in the format for very large archives. Add the project folder instead.`);
     while (left-- > 0 && v.getUint32(at, true) === 0x02014b50) {
       const flags = v.getUint16(at + 8, true), how = v.getUint16(at + 10, true), packed = v.getUint32(at + 20, true), nl = v.getUint16(at + 28, true), local = v.getUint32(at + 42, true), path = new TextDecoder().decode(bytes(at + 46, nl)).replace(/\\/g, "/");
-      at += 46 + nl + v.getUint16(at + 30, true) + v.getUint16(at + 32, true); if (!wanted(path)) continue; if (flags & 1) throw new Error("This zip has a password. Unpack it and add the folder.");
-      out.push({ path, text: async () => { const d = bytes(local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true), packed); if (how === 0) return new TextDecoder().decode(d); if (how !== 8) throw new Error("This zip uses a compression I can't read. Unpack it and add the folder."); return new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text(); } });
+      at += 46 + nl + v.getUint16(at + 30, true) + v.getUint16(at + 32, true); if (!wanted(path)) continue; if (flags & 1) throw new Error(tr`This zip has a password. Unpack it and add the folder.`);
+      out.push({ path, text: async () => { const d = bytes(local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true), packed); if (how === 0) return new TextDecoder().decode(d); if (how !== 8) throw new Error(tr`This zip uses a compression I can't read. Unpack it and add the folder.`); return new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text(); } });
     }
     return out;
   }

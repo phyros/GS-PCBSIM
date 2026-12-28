@@ -4,8 +4,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="app.css"></head><body>
-<header id="top" hidden><div><h1 id="name"></h1><p id="sum" role="status"></p></div><button id="back">All projects</button></header>
+<header id="top" hidden><div><h1 id="name"></h1><p id="sum" role="status"></p></div><div class="acts"><select class="lang" aria-label="Language / Idioma"><option value="en">English</option><option value="es">Español</option></select><button id="back">All projects</button></div></header>
 <section id="home">
+ <select class="lang" aria-label="Language / Idioma"><option value="en">English</option><option value="es">Español</option></select>
  <h1>See where a KiCad board gets hot</h1>
  <p id="lead">Add a project. This page reads the copper, finds the supplies, regulators and loads, then calculates the temperature and the current in every layer.</p>
  <div id="drop"><p><b>Drop a project folder, a zip or a .kicad_pcb here</b></p>
@@ -37,4 +38,4 @@
  <div id="p-basis" role="tabpanel" aria-labelledby="t-basis" hidden></div>
 </aside>
 </main>
-<script src="example.js"></script><script src="autoload.js"></script><script src="project.js"></script><script src="pdf.js"></script><script src="review.js"></script><script src="app.js"></script></body></html>
+<script src="i18n.js"></script><script src="example.js"></script><script src="autoload.js"></script><script src="project.js"></script><script src="pdf.js"></script><script src="review.js"></script><script src="app.js"></script></body></html>

@@ -1,4 +1,5 @@
 "use strict";
+if (typeof module !== "undefined") require("./i18n.js");
 /* Works out how a board is powered from its pin names, part values and net names.
    survey(b) reads what each part does. build(b, survey, plan) follows the power from the supplies the person confirmed,
    and returns the heat of every part and the current at every pad, in the form engine.js takes. */
@@ -141,37 +142,37 @@ function build(b, s, plan) {
     if (!p) return []; const seen = s.onNet[p.net]; if (s.gnd[p.net] || [...isoGnd.values()].some(m => m[0].net === p.net)) return [p];
     for (const q of seen) if (q.c !== p.c && /^(Q|T|U)/.test(part(q.c).ref)) { const g = s.at[q.c].filter(x => s.gnd[x.net]); if (g.length) return g; } return [];
   };
-  const row = (o, i, net, pins, a, basis, note, share = 1) => { const key = part(i).ref + "|" + b.nets[net], user = amps[key]; if (user !== undefined) { a = user; basis = looked[key] ? "l" : "u"; note = looked[key] ? "Looked up by Claude, check it" : "Entered by you"; } rows.push({ share, key, ref: part(i).ref, val: part(i).val, net: b.nets[net], volts: V.get(net), amps: a, basis, note, kind: o }); draw(net, a); inj(net, pins, -a); return a; };
+  const row = (o, i, net, pins, a, basis, note, share = 1) => { const key = part(i).ref + "|" + b.nets[net], user = amps[key]; if (user !== undefined) { a = user; basis = looked[key] ? "l" : "u"; note = looked[key] ? tr`Looked up by Claude, check it` : tr`Entered by you`; } rows.push({ share, key, ref: part(i).ref, val: part(i).val, net: b.nets[net], volts: V.get(net), amps: a, basis, note, kind: o }); draw(net, a); inj(net, pins, -a); return a; };
   // 1. loads
   for (const l of s.loads) {
     if (!V.has(l.net)) continue; const v = V.get(l.net), p = part(l.i), text = p.val + " " + p.fp;
-    if (l.kind === "connector") { if (supplies.some(u => u.pin.split(".")[0] === p.ref) || (feed.size && !feed.has(l.net) && s.loads.filter(x => x.net === l.net).length === 1)) continue; const a = row("connector", l.i, l.net, l.pins, 0, "n", "Nothing plugged in"); back(l.net, l.gnd, a); continue; }
-    if (l.kind === "relay") { const k = RELAY.find(k => k[0].test(text)), a = row("relay", l.i, l.net, l.pins, (k ? k[1] : 40) / 1000, k ? "t" : "g", "Coil on"); put(l.i, v * a, "a", "Coil on"); if (l.via) { const g = sink(l.via); if (g.length) back(l.net, g, a); if (l.via.net && !s.gnd[l.via.net]) { const q = s.onNet[l.via.net].find(x => x.c !== l.i && /^(Q|T|U)/.test(part(x.c).ref)); if (q) { inj(l.via.net, [l.via], a); inj(l.via.net, [q], -a); } } } continue; }
-    const k = KNOWN.find(k => k[0].test(text)), n = s.at[l.i].length, g = n >= 40 ? 60 : n >= 16 ? 20 : 2, a = row("chip", l.i, l.net, l.pins, (k ? k[1] : g) * l.share / 1000, k ? "t" : "g", k ? "Typical" + (k[2] ? ", " + k[2] : "") : "Guess, part not recognised", l.share); if (!k && amps[p.ref + "|" + b.nets[l.net]] === undefined) need.push(p.ref);
-    put(l.i, v * a, "a", "Supply voltage x current"); back(l.net, l.gnd, a);
+    if (l.kind === "connector") { if (supplies.some(u => u.pin.split(".")[0] === p.ref) || (feed.size && !feed.has(l.net) && s.loads.filter(x => x.net === l.net).length === 1)) continue; const a = row("connector", l.i, l.net, l.pins, 0, "n", tr`Nothing plugged in`); back(l.net, l.gnd, a); continue; }
+    if (l.kind === "relay") { const k = RELAY.find(k => k[0].test(text)), a = row("relay", l.i, l.net, l.pins, (k ? k[1] : 40) / 1000, k ? "t" : "g", tr`Coil on`); put(l.i, v * a, "a", tr`Coil on`); if (l.via) { const g = sink(l.via); if (g.length) back(l.net, g, a); if (l.via.net && !s.gnd[l.via.net]) { const q = s.onNet[l.via.net].find(x => x.c !== l.i && /^(Q|T|U)/.test(part(x.c).ref)); if (q) { inj(l.via.net, [l.via], a); inj(l.via.net, [q], -a); } } } continue; }
+    const k = KNOWN.find(k => k[0].test(text)), n = s.at[l.i].length, g = n >= 40 ? 60 : n >= 16 ? 20 : 2, a = row("chip", l.i, l.net, l.pins, (k ? k[1] : g) * l.share / 1000, k ? "t" : "g", k ? k[2] ? tr`Typical, ${trs(k[2])}` : tr`Typical` : tr`Guess, part not recognised`, l.share); if (!k && amps[p.ref + "|" + b.nets[l.net]] === undefined) need.push(p.ref);
+    put(l.i, v * a, "a", tr`Supply voltage x current`); back(l.net, l.gnd, a);
   }
   // 2. resistors from a rail: to ground, or to a lamp or optocoupler
   b.parts.forEach((p, i) => {
     if (!/^R\d/i.test(p.ref) || p.dnp || s.at[i].length !== 2) return; const R = ohms(p.val); if (!R || R < 5) return;
     for (const [x, y] of [s.at[i], [...s.at[i]].reverse()]) {
       const v = V.get(x.net); if (v === undefined || V.has(y.net)) continue; const gnd = s.gnd[y.net] || (isoGnd.has(x.net) && isoGnd.get(x.net)[0].net === y.net);
-      if (gnd) { const a = v / R; if (a * v < 0.002) return; const u = row("resistor", i, x.net, [x], a, "c", "Rail to ground through " + p.val); put(i, u * u * R, "c", "Resistor value"); back(x.net, [y], u); return; }
+      if (gnd) { const a = v / R; if (a * v < 0.002) return; const u = row("resistor", i, x.net, [x], a, "c", tr`Rail to ground through ${p.val}`); put(i, u * u * R, "c", tr`Resistor value`); back(x.net, [y], u); return; }
       const d = s.onNet[y.net].find(q => q.c !== i && ((/^(D|LED)/i.test(part(q.c).ref) && /LED|red|green|yellow|blue|white|amber|orange/i.test(part(q.c).fp + part(q.c).val) && s.nm(q) !== "K") || (OPTO.test(part(q.c).val) && q.n === "1"))); if (!d) continue;
-      const vd = OPTO.test(part(d.c).val) ? 1.2 : LEDV, a = Math.max(0, (v - vd) / R); if (a < 2e-4) return; const u = row("lamp", i, x.net, [x], a, "c", `Lamp ${part(d.c).ref} on, through ${p.val}`), k = s.at[d.c].find(q => q.net !== d.net && (s.nm(q) === "K" || q.n === "2" || !q.f));
-      put(i, u * u * R, "c", "Resistor value"); put(d.c, vd * u, "a", "Lamp on"); back(x.net, sink(k), u); return;
+      const vd = OPTO.test(part(d.c).val) ? 1.2 : LEDV, a = Math.max(0, (v - vd) / R); if (a < 2e-4) return; const u = row("lamp", i, x.net, [x], a, "c", tr`Lamp ${part(d.c).ref} on, through ${p.val}`), k = s.at[d.c].find(q => q.net !== d.net && (s.nm(q) === "K" || q.n === "2" || !q.f));
+      put(i, u * u * R, "c", tr`Resistor value`); put(d.c, vd * u, "a", tr`Lamp on`); back(x.net, sink(k), u); return;
     }
   });
   // 3. up the tree, from the last net to the first
   const vol = (k, f) => V.get(f ? f.from : k);
   for (const k of [...order].reverse()) {
     const f = feed.get(k), i = I.get(k) || 0; if (!f || !i) continue; const { e } = f, v = V.get(k), vin = vol(k, f); let up = i, src = f.z;
-    if (e.kind === "D") put(e.i, 0.5 * i, "a", "Assumed 0.5 V drop", 125); else if (["F", "FB", "L", "J"].includes(e.kind)) put(e.i, 0.08 * i * i, "a", "Assumed 0.08 Ω"); else if (e.kind === "R") put(e.i, e.r * i * i, "c", "Resistor value"); else if (e.kind === "Q") put(e.i, 0.04 * i * i, "a", "Assumed 0.04 Ω", 125);
+    if (e.kind === "D") put(e.i, 0.5 * i, "a", tr`Assumed 0.5 V drop`, 125); else if (["F", "FB", "L", "J"].includes(e.kind)) put(e.i, 0.08 * i * i, "a", tr`Assumed 0.08 Ω`); else if (e.kind === "R") put(e.i, e.r * i * i, "c", tr`Resistor value`); else if (e.kind === "Q") put(e.i, 0.04 * i * i, "a", tr`Assumed 0.04 Ω`, 125);
     else if (e.kind === "conv" || e.kind === "iso" || v > vin + 0.2) {
-      const n = e.kind === "iso" ? 0.78 : eff, loss = v * i * (1 / n - 1); up = v * i / (n * vin); const D = e.catch, note = `Assumed ${Math.round(n * 100)} % efficient`;
+      const n = e.kind === "iso" ? 0.78 : eff, loss = v * i * (1 / n - 1); up = v * i / (n * vin); const D = e.catch, note = tr`Assumed ${Math.round(n * 100)} % efficient`;
       if (e.kind === "conv") { put(e.i, loss * (D ? 0.4 : 0.8), "a", note, 125); put(e.coil, loss * 0.2, "a", note); if (D) put(D.c, loss * 0.4, "a", note, 125);
         if (!e.boost) { const duty = Math.min(1, v / vin); inj(e.sw[0].net, e.sw, D ? i * duty : i, true); if (D) inj(e.sw[0].net, [D], i * (1 - duty)); inj(e.sw[0].net, e.near, -i); back(k, D ? s.at[D.c] : e.g, -(i - up)); } else back(k, e.g, -(i - up)); }
       else { put(e.i, loss, "a", note); if (e.kind === "iso") { inj(e.minus[0].net, e.minus, -i); const g = e.g.length ? e.g : s.at[e.i].filter(p => /^-V?IN/.test(s.nm(p))); back(f.from, g, up); } else back(k, e.g, -(i - up)); }
-    } else { const drop = vin - v; if (drop > 0.15) put(e.i, drop * i, "c", `${drop.toFixed(1)} V drop x ${(i * 1000).toFixed(0)} mA`, 125); else put(e.i, 0.08 * i * i, "a", "Assumed 0.08 Ω switch", 125); }
+    } else { const drop = vin - v; if (drop > 0.15) put(e.i, drop * i, "c", tr`${drop.toFixed(1)} V drop x ${(i * 1000).toFixed(0)} mA`, 125); else put(e.i, 0.08 * i * i, "a", tr`Assumed 0.08 Ω switch`, 125); }
     draw(f.from, up); inj(k, src, i, true); inj(f.from, f.a, -up, true);
   }
   // 4. supplies and the way back to them
@@ -182,7 +183,7 @@ function build(b, s, plan) {
     if (g.length) { const n = g.find(p => nets[b.nets[p.net]]) || g[0]; inj(n.net, g.filter(p => p.net === n.net), -i, true); }
     else { // a bridge: ground returns through a diode to the connector's other pin
       const other = own.find(p => p.net && p.net !== k && !s.gnd[p.net]), d = other && s.edges.find(e => e.kind === "D" && s.gnd[e.a[0].net] && e.z[0].net === other.net);
-      if (d) { inj(d.a[0].net, d.a, -i, true); inj(other.net, d.z, i, true); inj(other.net, [other], -i); put(d.i, 0.5 * i, "a", "Assumed 0.5 V drop", 125); } else issues.push(`${u.pin.split(".")[0]} has no ground pin I could find, so the ground return is not calculated.`);
+      if (d) { inj(d.a[0].net, d.a, -i, true); inj(other.net, d.z, i, true); inj(other.net, [other], -i); put(d.i, 0.5 * i, "a", tr`Assumed 0.5 V drop`, 125); } else issues.push(tr`${u.pin.split(".")[0]} has no ground pin I could find, so the ground return is not calculated.`);
     }
   }
   // 5. keep nets that balance; put a small remainder of a ground net on its supply pin
@@ -192,10 +193,10 @@ function build(b, s, plan) {
     if (big < 5e-4) { delete nets[n]; continue; }
     if (Math.abs(sum) > 1e-9) { const neg = Object.entries(list).sort((p, q) => p[1] - q[1])[0], pos = Object.entries(list).sort((p, q) => q[1] - p[1])[0], ground = isGround(n) || [...isoGnd.values()].some(m => b.nets[m[0].net] === n); if (Math.abs(sum) < 0.35 * big && ground) list[neg[1] < 0 ? neg[0] : pos[0]] -= sum; else { skipped.push(n); delete nets[n]; } }
   }
-  if (skipped.length) issues.push(`On ${skipped.join(", ")}, some current leaves by a path I could not trace, so ${skipped.length > 1 ? "those nets are" : "that net is"} not in the current map.`);
+  if (skipped.length) issues.push(skipped.length > 1 ? tr`On ${skipped.join(", ")}, some current leaves by a path I could not trace, so those nets are not in the current map.` : tr`On ${skipped[0]}, some current leaves by a path I could not trace, so that net is not in the current map.`);
   const sources = [...heat.values()].filter(h => h.watts > 1e-5).map(h => ({ ...h, ...package_(b, h.i, s.at[h.i]) }));
   const rails = order.map(k => ({ net: b.nets[k], volts: V.get(k), amps: I.get(k) || 0, from: feed.has(k) ? part(feed.get(k).e.i).ref : null, up: feed.has(k) ? b.nets[feed.get(k).from] : null, unknown: r.unknown.has(k) }));
   const dark = s.isRail.flatMap((v, k) => v && !V.has(k) && s.loads.some(l => l.net === k && l.kind === "chip") ? [b.nets[k]] : []);
   return { sources, nets, rows, rails, issues, dark, totals, need: [...new Set(need)] };
 }
-if (typeof module !== "undefined") module.exports = { survey, reach, guessSupply, build, voltsInName, voltsInValue, ohms, isGround };
+if (typeof module !== "undefined") module.exports = { KNOWN, survey, reach, guessSupply, build, voltsInName, voltsInValue, ohms, isGround };

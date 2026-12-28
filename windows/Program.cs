@@ -32,8 +32,11 @@ static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         try { Run(Unpack()); }
-        catch (Exception e) { MessageBox.Show("GS-PCBSIM could not start.\n\n" + e.Message, "GS-PCBSIM", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        catch (Exception e) { MessageBox.Show(Say("GS-PCBSIM could not start.", "GS-PCBSIM no se pudo iniciar.") + "\n\n" + e.Message, "GS-PCBSIM", MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
+
+    /* The window's own messages follow the language of Windows. The page has its own switch. */
+    internal static string Say(string english, string spanish) => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "es" ? spanish : english;
 
     [MethodImpl(MethodImplOptions.NoInlining)]        // keeps WebView2 types out of Main, before they can be loaded
     static void Run(string files) => Application.Run(new Window(files));
@@ -92,14 +95,14 @@ sealed class Window : Form
         }
         catch (WebView2RuntimeNotFoundException)
         {
-            if (MessageBox.Show("GS-PCBSIM needs Microsoft Edge WebView2, which is missing on this computer.\n\nOpen Microsoft's download page?", "GS-PCBSIM", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+            if (MessageBox.Show(Program.Say("GS-PCBSIM needs Microsoft Edge WebView2, which is missing on this computer.\n\nOpen Microsoft's download page?", "GS-PCBSIM necesita Microsoft Edge WebView2, que falta en este equipo.\n\n¿Abrir la página de descarga de Microsoft?"), "GS-PCBSIM", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                 Browse("https://developer.microsoft.com/microsoft-edge/webview2/#download");
             Close();
             return;
         }
         catch (Exception e)
         {
-            MessageBox.Show("GS-PCBSIM could not start.\n\n" + e.Message, "GS-PCBSIM", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(Program.Say("GS-PCBSIM could not start.", "GS-PCBSIM no se pudo iniciar.") + "\n\n" + e.Message, "GS-PCBSIM", MessageBoxButtons.OK, MessageBoxIcon.Error);
             Close();
             return;
         }

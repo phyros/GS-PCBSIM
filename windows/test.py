@@ -57,12 +57,18 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.wait_for_selector("#saved p")
+    page.select_option("#home .lang", "en")
     page.set_input_files("#file", str(board))
     page.wait_for_function("!document.getElementById('work').hidden", timeout=30000)
     page.click("#t-review")
     page.wait_for_selector("#pdf", timeout=120000)
     print("result:", page.inner_text("#sum"))
     assert "W on the board" in page.inner_text("#sum")
+    for select, title, tab in [("es", "W en la placa", "Revisión"), ("en", "W on the board", "Review")]:        # both languages, without a new calculation
+        page.select_option("#top .lang", select)
+        page.wait_for_selector("#pdf", timeout=5000)
+        assert title in page.inner_text("#sum") and page.inner_text("#t-review") == tab, page.inner_text("#sum")
+    print("both languages work")
     browser.new_browser_cdp_session().send("Browser.setDownloadBehavior", {"behavior": "default"})      # Playwright redirects downloads; undo that
     before = set(downloads.glob("StickHub-review*.pdf"))
     page.click("#pdf")
