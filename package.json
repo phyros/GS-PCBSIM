@@ -1,0 +1,11 @@
+{
+  "name": "gs-pcbsim",
+  "version": "1.3.0",
+  "description": "Heat and current simulation of KiCad boards, as an MCP server for Claude",
+  "license": "MIT",
+  "private": true,
+  "bin": { "gs-pcbsim": "mcp/server.js" },
+  "files": ["mcp/*.js", "engine.js", "autoload.js", "worker.js", "review.js", "pdf.js", "project.js", "i18n.js"],
+  "engines": { "node": ">=18" },
+  "repository": { "type": "git", "url": "git+https://github.com/phyros/GS-PCBSIM.git" }
+}

@@ -1,0 +1,45 @@
+name: MCP server
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]          # the same tags that release the Windows application
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: node test/mcp.js
+  pack:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write     # to add the file to the release
+    steps:
+      - uses: actions/checkout@v7
+      - run: node mcp/build.js
+      - name: Test the packed file on its own
+        run: |
+          mkdir alone
+          unzip -q build/GS-PCBSIM.mcpb -d alone
+          node test/mcp.js alone/mcp/server.js
+      - uses: actions/upload-artifact@v7
+        with:
+          name: GS-PCBSIM-mcp
+          path: build/GS-PCBSIM.mcpb
+      - name: Add it to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The Windows workflow creates the release when it does not exist yet, which can take some minutes.
+          for i in $(seq 40); do gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 && break; sleep 30; done
+          gh release upload "$GITHUB_REF_NAME" build/GS-PCBSIM.mcpb --clobber

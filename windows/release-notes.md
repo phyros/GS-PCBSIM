@@ -7,10 +7,10 @@ GS-PCBSIM shows how hot a KiCad board gets and how current moves through its cop
 - Shows temperature and current on every copper layer, with the weak spots ranked.
 - Works in English and Spanish, including the PDF review. / Funciona en inglés y español, incluida la revisión en PDF.
 
-**New in 1.2.0**
+**New in 1.3.0**
 
-- The app updates itself. At each start it looks for a newer release here, downloads it, checks it and offers a restart. Without internet it works as before.
-- If you have version 1.0.0 or 1.1.0, download this one by hand a last time and replace the old file.
+- Claude can now simulate your boards. Download `GS-PCBSIM.mcpb` and open it with Claude Desktop, then ask in plain words. It runs on your own computer. [How to add it](https://github.com/phyros/GS-PCBSIM/tree/main/mcp), also for Claude Code.
+- Versions 1.0.0 and 1.1.0 of the Windows app don't update themselves: download this one by hand a last time and replace the old file.
 
 Temperatures are estimates. Chip currents are typical figures to check against datasheets, and the review does not replace a safety check by a qualified engineer.
 
