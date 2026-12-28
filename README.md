@@ -46,6 +46,8 @@ A menu at the top right switches the page, the review and the PDF between Englis
 
 `GS-PCBSIM.exe` is one small file for 64-bit Windows 10 and 11. There is nothing to install, and it works without internet. It shows the same page in its own window, using the Edge WebView2 that Windows already has. Projects are kept in `%LOCALAPPDATA%\GS-PCBSIM`, apart from those saved in a browser.
 
+From version 1.2.0 it keeps itself up to date: at each start it asks GitHub for the latest release, downloads a newer one, checks its SHA-256 and replaces its own file. A strip in the window then offers a restart. It sends nothing about you or your boards. Start it with `--no-update` to turn this off.
+
 [Download the latest release](../../releases/latest). GitHub builds the file and tests it on Windows after every change to the code. To build it yourself, install the .NET 8 SDK and run `dotnet build windows/GS-PCBSIM.csproj -c Release -o build`. The file is not signed, so Windows may warn before the first start.
 
 ### Website

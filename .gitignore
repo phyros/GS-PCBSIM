@@ -9,4 +9,5 @@ bin/
 obj/
 test-output/
 alone/
+newer/
 __pycache__/

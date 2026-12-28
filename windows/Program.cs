@@ -117,6 +117,21 @@ sealed class Window : Form
             e.Cancel = true;
         };
         web.Navigate($"https://{Address}/index.html");
+        if (await Updater.Run() is { } update && !IsDisposed) Tell(update);
+    }
+
+    /* A strip above the page, so that it doesn't interrupt the work. */
+    void Tell(Updater.Result update)
+    {
+        var strip = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 6, 8, 6), BackColor = SystemColors.Info, ForeColor = SystemColors.InfoText, Font = SystemFonts.MessageBoxFont, Name = "update" };
+        Button Key(string text, Action act) { var b = new Button { Text = text, AutoSize = true, UseVisualStyleBackColor = true, Margin = new Padding(8, 0, 0, 0) }; b.Click += (_, _) => act(); return b; }
+        strip.Controls.Add(new Label { AutoSize = true, Anchor = AnchorStyles.Left, Text = update.Installed
+            ? Program.Say($"Version {update.Version} is installed and starts the next time you open GS-PCBSIM.", $"La versión {update.Version} está instalada y se usará la próxima vez que abras GS-PCBSIM.")
+            : Program.Say($"Version {update.Version} is available, but this folder can't be changed. Download it and replace the file.", $"La versión {update.Version} está disponible, pero esta carpeta no se puede modificar. Descárgala y sustituye el archivo.") });
+        strip.Controls.Add(update.Installed ? Key(Program.Say("Restart now", "Reiniciar ahora"), () => { Updater.Restart(); Close(); }) : Key(Program.Say("Open download page", "Abrir página de descarga"), () => Browse(Updater.Page)));
+        strip.Controls.Add(Key(Program.Say("Close", "Cerrar"), () => { Controls.Remove(strip); strip.Dispose(); }));
+        Controls.Add(strip);
+        view.BringToFront();                               // docked last, so the page takes the room that is left
     }
 
     static void Browse(string address)

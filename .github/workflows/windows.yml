@@ -24,13 +24,17 @@ jobs:
           mkdir alone
           cp build/GS-PCBSIM.exe alone/
           python windows/test.py alone/GS-PCBSIM.exe
+      - name: Test the automatic update, with a stand-in for GitHub
+        run: |
+          dotnet build windows/GS-PCBSIM.csproj -c Release -o newer -p:Version=99.0.0
+          python windows/test_update.py build/GS-PCBSIM.exe newer/GS-PCBSIM.exe
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: GS-PCBSIM
           path: |
             alone/GS-PCBSIM.exe
-            test-output/screen.png
+            test-output/*.png
       - name: Release the file that was just tested
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash

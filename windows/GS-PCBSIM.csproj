@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>GS-PCBSIM</AssemblyName>
     <RootNamespace>GsPcbsim</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Product>GS-PCBSIM</Product>
     <AssemblyTitle>GS-PCBSIM</AssemblyTitle>
     <Description>KiCad board heat and current analyser</Description>
@@ -21,6 +21,8 @@
   <ItemGroup>
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Web.Extensions" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" GeneratePathProperty="true" />
   </ItemGroup>

@@ -7,12 +7,10 @@ GS-PCBSIM shows how hot a KiCad board gets and how current moves through its cop
 - Shows temperature and current on every copper layer, with the weak spots ranked.
 - Works in English and Spanish, including the PDF review. / Funciona en inglés y español, incluida la revisión en PDF.
 
-**New in 1.1.0**
+**New in 1.2.0**
 
-- Spanish, with a language menu at the top right.
-- Boards whose pads carry no pin names now simulate, because the names are read from the schematic. Add the whole project folder, and add older projects again.
-- Battery chargers and buck-boost converters are followed, and connectors marked "do not populate" count as places where power can come in.
-- The page says so when there is nothing to simulate.
+- The app updates itself. At each start it looks for a newer release here, downloads it, checks it and offers a restart. Without internet it works as before.
+- If you have version 1.0.0 or 1.1.0, download this one by hand a last time and replace the old file.
 
 Temperatures are estimates. Chip currents are typical figures to check against datasheets, and the review does not replace a safety check by a qualified engineer.
 
