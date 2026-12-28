@@ -76,7 +76,7 @@ function review({ board: b, heat, cur, rows, loads, tree, survey: s, own, state 
   const order = Object.keys(LEVELS); out.sort((p, q) => order.indexOf(p.level) - order.indexOf(q.level)); out.forEach((f, i) => { f.n = i + 1; }); return { list: out, open };
 }
 
-/* The review as a PDF. pics: [{title, note, jpeg, w, h}] */
+/* The review as a PDF. pics: [{title, note, w, h, and jpeg or pixels (RGB, deflated)}] */
 function reviewPdf({ name, when, lines, result, pics, hottest, method }) {
   const d = new Pdf(), L = 48, R = 547, W = R - L, soft = [0.37, 0.36, 0.34], tint = { danger: [0.70, 0.15, 0.12], problem: [0.62, 0.36, 0], check: [0.16, 0.33, 0.6] }; let y;
   const page = () => { d.page(); y = 56; }, room = h => { if (y + h > 786) page(); };
@@ -85,7 +85,7 @@ function reviewPdf({ name, when, lines, result, pics, hottest, method }) {
   page(); para(tr`Board review: ${name}`, { size: 22, bold: true, gap: 4, lead: 1.2 }); para(when, { color: soft, gap: 8 }); for (const l of lines) para(l, { gap: 2 }); y += 6;
   const found = countText(result.list);
   para(found ? tr`Found: ${found}.` : tr`No problems were found with these loads.`, { size: 13, bold: true, gap: 6 });
-  const show = p => { const k = Math.min(W / p.w, 330 / p.h), w = p.w * k, h = p.h * k; room(h + 40); para(p.title, { bold: true, gap: 4 }); d.picture(p.jpeg, p.w, p.h, L, y, w, h); y += h + 2; para(p.note, { size: 9, color: soft, gap: 10 }); };
+  const show = p => { const k = Math.min(W / p.w, 330 / p.h), w = p.w * k, h = p.h * k; room(h + 40); para(p.title, { bold: true, gap: 4 }); d.picture(p.jpeg || p.pixels, p.w, p.h, L, y, w, h, p.jpeg ? "DCTDecode" : "FlateDecode"); y += h + 2; para(p.note, { size: 9, color: soft, gap: 10 }); };
   if (pics[0]) show(pics[0]);
   if (result.list.length) head(tr`What was found`, 90);
   for (const f of result.list) {

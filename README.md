@@ -50,6 +50,10 @@ From version 1.2.0 it keeps itself up to date: at each start it asks GitHub for 
 
 [Download the latest release](../../releases/latest). GitHub builds the file and tests it on Windows after every change to the code. To build it yourself, install the .NET 8 SDK and run `dotnet build windows/GS-PCBSIM.csproj -c Release -o build`. The file is not signed, so Windows may warn before the first start.
 
+### In Claude
+
+An MCP server lets Claude simulate your boards when you ask in plain words. It runs on your own computer, and Claude Desktop installs it from one file. See [how to add it](mcp/README.md).
+
 ### Website
 
 Put this folder on any web host. To try it locally, run `python -m http.server` here and open the address it prints. Opening index.html straight from disk does not work, because the page uses a worker.
@@ -64,12 +68,13 @@ Put this folder on any web host. To try it locally, run `python -m http.server` 
 - example.js, board.json, sample.png: an optional example board with loads reviewed part by part. They are kept out of this public repository, and the page works without them.
 - i18n.js: the Spanish version of every text, and the language switch.
 - windows/: the Windows application, and the test that drives it.
-- test/check.js: the solver against known answers. test/auto.js: automatic loads against the reviewed ones, and pin names read from the schematic. test/language.js: every text has a Spanish version.
+- mcp/: the MCP server for Claude.
+- test/check.js: the solver against known answers. test/auto.js: automatic loads against the reviewed ones, and pin names read from the schematic. test/language.js: every text has a Spanish version. test/mcp.js: the MCP server as a client sees it.
 
 "Look up with Claude" appears only when the page runs inside Claude.
 
 ## Tests and limits
 
-Run the tests with `node test/check.js`, `node test/auto.js` and `node test/language.js`. There is nothing to install or build.
+Run the tests with `node test/check.js`, `node test/auto.js`, `node test/language.js` and `node test/mcp.js`. There is nothing to install or build.
 
 Temperatures are estimates. Currents of chips are typical figures to check against datasheets, and the review does not replace a safety check by a qualified engineer.
