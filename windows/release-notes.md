@@ -7,6 +7,13 @@ GS-PCBSIM shows how hot a KiCad board gets and how current moves through its cop
 - Shows temperature and current on every copper layer, with the weak spots ranked.
 - Works in English and Spanish, including the PDF review. / Funciona en inglés y español, incluida la revisión en PDF.
 
+**New in 1.3.1**
+
+- Boards with rounded edges: rounded rectangles, Bezier curves, ellipses, polygons with arcs and the arcs of older KiCad versions are now read with their true shape. Some of these were drawn with square corners or refused before.
+- Outlines with small gaps, lines drawn twice or many tiny lines are read too.
+- The temperature picture no longer has dark smudges along curved edges.
+- A project saved in the app keeps the shape it was read with, so add it again if its outline was wrong.
+
 **New in 1.3.0**
 
 - Claude can now simulate your boards. Download `GS-PCBSIM.mcpb` and open it with Claude Desktop, then ask in plain words. It runs on your own computer. [How to add it](https://github.com/phyros/GS-PCBSIM#add-it-to-claude), also for Claude Code.

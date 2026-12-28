@@ -127,7 +127,7 @@ A menu at the top right switches the page, the review and the PDF between Englis
 
 ## Tests
 
-Run the tests with `node test/check.js`, `node test/auto.js`, `node test/language.js` and `node test/mcp.js`. There is nothing to install or build.
+Run the tests with `node test/check.js`, `node test/outline.js`, `node test/auto.js`, `node test/language.js` and `node test/mcp.js`. There is nothing to install or build.
 
 ## License
 
