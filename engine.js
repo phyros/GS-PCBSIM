@@ -22,6 +22,11 @@ const kids = (x, k) => x.filter(y => Array.isArray(y) && y[0] === k);
 const kid = (x, k) => x.find(y => Array.isArray(y) && y[0] === k);
 const nums = x => x ? x.slice(1).map(Number) : null;
 
+/* Points along an ellipse, at most 0.02 mm away from the true curve. Angles in radians, `turn` turns the whole ellipse. */
+function ellipsePoints(cx, cy, a, b, from, sweep, turn = 0) {
+  const step = Math.min(0.15, 2 * Math.acos(Math.max(0, 1 - 0.02 / Math.max(a, b, 0.02)))), n = Math.max(2, Math.ceil(Math.abs(sweep) / step)), c = Math.cos(turn), s = Math.sin(turn);
+  return Array.from({ length: n + 1 }, (_, i) => { const t = from + sweep * i / n, u = a * Math.cos(t), v = b * Math.sin(t); return [cx + u * c - v * s, cy + u * s + v * c]; });
+}
 function arcPoints(a, m, b) {
   const d = 2 * (a[0] * (m[1] - b[1]) + m[0] * (b[1] - a[1]) + b[0] * (a[1] - m[1]));
   if (Math.abs(d) < 1e-9) return [a, b];
@@ -30,40 +35,62 @@ function arcPoints(a, m, b) {
   const cy = (s(a) * (b[0] - m[0]) + s(m) * (a[0] - b[0]) + s(b) * (m[0] - a[0])) / d;
   const r = Math.hypot(a[0] - cx, a[1] - cy), t = p => Math.atan2(p[1] - cy, p[0] - cx), T = 2 * Math.PI;
   const t0 = t(a), up = (((t(m) - t0) % T) + T) % T, full = (((t(b) - t0) % T) + T) % T;
-  const sweep = up <= full ? full : full - T, n = Math.max(2, Math.ceil(Math.abs(sweep) / 0.15));
-  return Array.from({ length: n + 1 }, (_, i) => i === n ? b : [cx + r * Math.cos(t0 + sweep * i / n), cy + r * Math.sin(t0 + sweep * i / n)]);
+  const p = ellipsePoints(cx, cy, r, r, t0, up <= full ? full : full - T); p[0] = a; p[p.length - 1] = b; return p;
 }
+/* The points of a (pts ...) list, which can hold arcs among its corners. */
+const listPoints = l => (l || []).flatMap(q => !Array.isArray(q) ? [] : q[0] === "xy" ? [nums(q)] : q[0] === "arc" ? arcPoints(nums(kid(q, "start")), nums(kid(q, "mid")), nums(kid(q, "end"))) : []);
 
-function shapeLine(g) {            // a graphic item as open or closed polylines
-  const k = g[0].replace(/^(gr|fp)_/, ""), p = n => nums(kid(g, n));
+function shapeLine(g) {            // a graphic item as an open or closed polyline
+  const k = g[0].replace(/^(gr|fp)_/, ""), p = n => nums(kid(g, n)), one = n => +(kid(g, n) || [0, 0])[1], rad = Math.PI / 180;
   if (k === "line") return [p("start"), p("end")];
-  if (k === "arc" && kid(g, "mid")) return arcPoints(p("start"), p("mid"), p("end"));
-  if (k === "rect") { const a = p("start"), b = p("end"); return [a, [b[0], a[1]], b, [a[0], b[1]], a]; }
-  if (k === "circle") {
-    const c = p("center"), e = p("end"), r = Math.hypot(e[0] - c[0], e[1] - c[1]);
-    return Array.from({ length: 65 }, (_, i) => [c[0] + r * Math.cos(i * Math.PI / 32), c[1] + r * Math.sin(i * Math.PI / 32)]);
+  if (k === "arc") {
+    if (kid(g, "mid")) return arcPoints(p("start"), p("mid"), p("end"));
+    const c = p("start"), e = p("end");      // KiCad 5 and older: "start" is the centre and "end" is where the arc begins
+    return kid(g, "angle") ? ellipsePoints(c[0], c[1], Math.hypot(e[0] - c[0], e[1] - c[1]), Math.hypot(e[0] - c[0], e[1] - c[1]), Math.atan2(e[1] - c[1], e[0] - c[0]), one("angle") * rad) : null;
   }
-  if (k === "poly") { const q = kids(kid(g, "pts"), "xy").map(nums); return q.length ? [...q, q[0]] : null; }
-  if (k === "curve") return kids(kid(g, "pts"), "xy").map(nums);
+  if (k === "rect") {
+    const a = p("start"), b = p("end"), x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]), r = Math.min(one("radius"), (x1 - x0) / 2, (y1 - y0) / 2);
+    if (!(r > 0)) return [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
+    const q = [[x0 + r, y0 + r, 2], [x1 - r, y0 + r, 3], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, 1]].flatMap(([x, y, n]) => ellipsePoints(x, y, r, r, n * Math.PI / 2, Math.PI / 2)); return [...q, q[0]];
+  }
+  if (k === "circle") { const c = p("center"), e = p("end"), r = Math.hypot(e[0] - c[0], e[1] - c[1]), q = ellipsePoints(c[0], c[1], r, r, 0, 2 * Math.PI); q[q.length - 1] = q[0]; return q; }
+  if (k === "ellipse" || k === "ellipse_arc") {
+    const c = p("center"), full = k === "ellipse", from = full ? 0 : one("start_angle"), to = full ? 360 : one("end_angle"), q = ellipsePoints(c[0], c[1], one("major_radius"), one("minor_radius"), from * rad, (full ? 360 : ((to - from) % 360 + 360) % 360 || 360) * rad, one("rotation_angle") * rad);
+    if (full) q[q.length - 1] = q[0]; return q;
+  }
+  if (k === "poly") { const q = listPoints(kid(g, "pts")); return q.length ? [...q, q[0]] : null; }
+  if (k === "curve") {             // a Bezier curve with two control points
+    const [a, b, c, d] = listPoints(kid(g, "pts")); if (!d) return null; const n = Math.max(8, Math.min(200, Math.ceil(4 * Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1]) + Math.hypot(c[0] - b[0], c[1] - b[1]) + Math.hypot(d[0] - c[0], d[1] - c[1])))));
+    return Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return [0, 1].map(x => u * u * u * a[x] + 3 * u * u * t * b[x] + 3 * u * t * t * c[x] + t * t * t * d[x]); });
+  }
   return null;
 }
 
-function chain(lines) {            // join pieces of Edge.Cuts into closed loops
-  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05, left = lines.map(l => l.slice()), loops = [];
-  while (left.length) {
-    const c = left.pop();
-    for (let go = true; go && !near(c[0], c[c.length - 1]);) {
-      go = false;
-      for (let i = 0; i < left.length; i++) {
-        const l = left[i], end = c[c.length - 1];
-        if (near(end, l[0]) || near(end, l[l.length - 1])) {
-          c.push(...(near(end, l[0]) ? l : l.slice().reverse()).slice(1)); left.splice(i, 1); go = true; break;
-        }
+/* Joins the pieces of Edge.Cuts into closed loops. Ends that meet within 0.05 mm belong together, then what is still open may close over gaps up to 0.5 mm.
+   Returns nothing when a piece larger than all loops stays open, because the board's edge is then unknown. */
+function chain(lines) {
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), last = l => l[l.length - 1], loops = [], seen = new Set();
+  const area = l => { let s = 0; for (let i = 0; i < l.length; i++) { const p = l[i], q = l[(i + 1) % l.length]; s += p[0] * q[1] - q[0] * p[1]; } return Math.abs(s / 2); };
+  const span = ls => { const x = ls.flat().map(p => p[0]), y = ls.flat().map(p => p[1]), ends = v => v.reduce(([a, b], c) => [Math.min(a, c), Math.max(b, c)], [1e9, -1e9]), [a, b] = ends(x), [c, d] = ends(y); return ls.length ? Math.hypot(b - a, d - c) : 0; };
+  let open = lines.filter(l => {     // without pieces of no length, and each piece once even if it was drawn twice
+    if (l.length < 2 || l.every(p => dist(p, l[0]) < 1e-6)) return false; const ends = [l[0], last(l)].map(p => p.map(v => v.toFixed(3)).join()).sort(), mean = [0, 1].map(k => (l.reduce((s, p) => s + p[k], 0) / l.length).toFixed(2)), key = [...ends, ...mean].join("|");
+    return !seen.has(key) && !!seen.add(key);
+  });
+  for (const far of [0.05, 0.5]) {
+    const left = open.map(l => l.slice()); open = [];
+    while (left.length) {
+      let c = left.pop(), closed = false;
+      for (let turned = 0; turned < 2 && !closed;) {
+        const end = last(c), home = c.length > 2 ? dist(end, c[0]) : 1e9; let best = far, at = -1, flip = false;
+        for (let i = 0; i < left.length; i++) { const a = dist(end, left[i][0]), z = dist(end, last(left[i])); if (a < best) { best = a; at = i; flip = false; } if (z < best) { best = z; at = i; flip = true; } }
+        if (home < far && home <= best && area(c) > 0.01) closed = true;
+        else if (at >= 0) { const [l] = left.splice(at, 1); if (flip) l.reverse(); for (const p of l) if (dist(p, last(c)) > 1e-6) c.push(p); }
+        else { c.reverse(); turned++; }              // nothing more at this end, so try the other one
       }
+      (closed ? loops : open).push(c);
     }
-    if (c.length > 3 && near(c[0], c[c.length - 1])) loops.push(c);
   }
-  return loops;
+  return Math.max(0, ...open.map(l => span([l]))) > span(loops) ? [] : loops;
 }
 
 function readBoard(text, name) {
@@ -107,7 +134,7 @@ function readBoard(text, name) {
   for (const z of kids(b, "zone")) {
     if (kid(z, "keepout")) continue;
     zones++; const f = kids(z, "filled_polygon"), netOfZone = (kid(z, "net_name") || [])[1] || net(z); if (f.length) filled++;
-    for (const p of f) { const l = L[(kid(p, "layer") || kid(z, "layer"))[1]]; if (l !== undefined) polys.push([l, id(netOfZone), kids(kid(p, "pts"), "xy").flatMap(q => [r3(+q[1]), r3(+q[2])])]); }
+    for (const p of f) { const l = L[(kid(p, "layer") || kid(z, "layer"))[1]]; if (l !== undefined) polys.push([l, id(netOfZone), listPoints(kid(p, "pts")).flatMap(q => [r3(q[0]), r3(q[1])])]); }
   }
   for (const g of b) if (Array.isArray(g) && /^gr_/.test(g[0]) && (kid(g, "layer") || [])[1] === "Edge.Cuts") { const l = shapeLine(g); if (l) edges.push(l); }
   for (const f of [...kids(b, "footprint"), ...kids(b, "module")]) {
@@ -116,7 +143,7 @@ function readBoard(text, name) {
     const prop = k => { const p = kids(f, "property").find(p => p[1] === k); if (p) return p[2]; const t = kids(f, "fp_text").find(t => t[1] === k.toLowerCase()); return t ? t[2] : ""; };
     const back = kid(f, "layer")[1] === "B.Cu", idx = parts.length;
     const box = lay => {
-      const q = f.filter(g => Array.isArray(g) && /^fp_(line|rect|arc|circle|poly)$/.test(g[0]) && (kid(g, "layer") || [])[1] === lay).flatMap(g => shapeLine(g) || []);
+      const q = f.filter(g => Array.isArray(g) && /^fp_(line|rect|arc|circle|poly|curve|ellipse|ellipse_arc)$/.test(g[0]) && (kid(g, "layer") || [])[1] === lay).flatMap(g => shapeLine(g) || []);
       return q.length > 1 ? [Math.min(...q.map(p => p[0])), Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[0])), Math.max(...q.map(p => p[1]))] : null;
     };
     const own = [];
@@ -134,7 +161,7 @@ function readBoard(text, name) {
       if (p[3] === "roundrect") o.rr = +(kid(p, "roundrect_rratio") || [0, 0.25])[1];
       if (p[3] === "custom") {
         const g = (kid(p, "primitives") || []).filter(q => q[0] === "gr_poly")[0];
-        if (g) { const ca = Math.cos(pa * Math.PI / 180), sa = Math.sin(pa * Math.PI / 180); o.poly = kids(kid(g, "pts"), "xy").flatMap(q => [r3(x + q[1] * ca + q[2] * sa), r3(y - q[1] * sa + q[2] * ca)]); }
+        if (g) { const ca = Math.cos(pa * Math.PI / 180), sa = Math.sin(pa * Math.PI / 180); o.poly = listPoints(kid(g, "pts")).flatMap(q => [r3(x + q[0] * ca + q[1] * sa), r3(y - q[0] * sa + q[1] * ca)]); }
       }
       pads.push(o);
     }

@@ -28,6 +28,9 @@ function picture() {
     else { const j = r.j[o + i] / thick(S.layer); if (j < JMIN || (id && r.net[o + i] !== id)) continue; v = Math.log(j / JMIN) / Math.log(JMAX / JMIN); }
     const q = Math.max(0, Math.min(255, Math.round(v * 255))) * 3, L = heatV ? LH : LC; d.data[i * 4] = L[q]; d.data[i * 4 + 1] = L[q + 1]; d.data[i * 4 + 2] = L[q + 2]; d.data[i * 4 + 3] = 255;
   }
+  if (heatV) for (let ring = 0; ring < 2; ring++) {         // colour runs a little past the edge, so that a rounded one doesn't blend into the dark; the outline cuts it off
+    const p = d.data.slice(); for (let i = 0; i < N; i++) if (!p[i * 4 + 3]) { const c = i % r.nx; let n = 0, s = [0, 0, 0]; for (const [u, v] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]) { const q = i + u + v * r.nx; if (c + u < 0 || c + u >= r.nx || q < 0 || q >= N || !p[q * 4 + 3]) continue; n++; for (let k = 0; k < 3; k++) s[k] += p[q * 4 + k]; } if (n) { for (let k = 0; k < 3; k++) d.data[i * 4 + k] = s[k] / n; d.data[i * 4 + 3] = 255; } }
+  }
   x.putImageData(d, 0, 0); img = { [key]: { r, c } }; return c;
 }
 
@@ -35,13 +38,13 @@ function picture() {
 function buildPaths() {
   const loop = (p, a) => { p.moveTo(a[0], a[1]); for (let i = 2; i < a.length; i += 2) p.lineTo(a[i], a[i + 1]); p.closePath(); };
   const edge = new Path2D(); for (const l of B.outline) loop(edge, l);
-  const cu = B.layers.map(() => new Path2D()), tr = B.layers.map(() => new Map()), pads = B.layers.map(() => new Path2D()), holes = new Path2D(), parts = [new Path2D(), new Path2D()];
+  const cu = B.layers.map(() => new Path2D()), tr = B.layers.map(() => new Map()), pads = B.layers.map(() => new Path2D()), holes = new Path2D(), big = new Path2D(), parts = [new Path2D(), new Path2D()];
   for (const [l, , p] of B.polys) loop(cu[l], p);
   for (const [l, a, b, c, d, w] of B.segs) { if (!tr[l].has(w)) tr[l].set(w, new Path2D()); const p = tr[l].get(w); p.moveTo(a, b); p.lineTo(c, d); }
-  for (const p of B.pads) { const c = Math.cos(p.a * Math.PI / 180), s = Math.sin(p.a * Math.PI / 180), q = new Path2D(), r = p.s === "circle" || p.s === "oval" ? Math.min(p.w, p.h) / 2 : p.s === "roundrect" ? Math.min(p.w, p.h) * p.rr : 0; if (p.poly) loop(q, p.poly); q.roundRect(-p.w / 2, -p.h / 2, p.w, p.h, r); const m = new DOMMatrix([c, -s, s, c, p.x, p.y]); for (const l of p.on) pads[l].addPath(q, m); if (p.drill) { holes.moveTo(p.x + p.drill[0] / 2, p.y); holes.arc(p.x, p.y, p.drill[0] / 2, 0, 7); } }
+  for (const p of B.pads) { const c = Math.cos(p.a * Math.PI / 180), s = Math.sin(p.a * Math.PI / 180), q = new Path2D(), r = p.s === "circle" || p.s === "oval" ? Math.min(p.w, p.h) / 2 : p.s === "roundrect" ? Math.min(p.w, p.h) * p.rr : 0; if (p.poly) loop(q, p.poly); q.roundRect(-p.w / 2, -p.h / 2, p.w, p.h, r); const m = new DOMMatrix([c, -s, s, c, p.x, p.y]); for (const l of p.on) pads[l].addPath(q, m); if (p.drill) { holes.moveTo(p.x + p.drill[0] / 2, p.y); holes.arc(p.x, p.y, p.drill[0] / 2, 0, 7); if (p.bare) { big.moveTo(p.x + p.drill[0] / 2, p.y); big.arc(p.x, p.y, p.drill[0] / 2, 0, 7); } } }
   for (const v of B.vias) { holes.moveTo(v[0] + v[3] / 2, v[1]); holes.arc(v[0], v[1], v[3] / 2, 0, 7); }
   for (const p of B.parts) { const c = Math.cos(p.a * Math.PI / 180), s = Math.sin(p.a * Math.PI / 180), q = new Path2D(), [a, b, d, e] = p.box; q.rect(a, b, d - a, e - b); parts[p.back].addPath(q, new DOMMatrix([c, -s, s, c, p.x, p.y])); }
-  paths = { edge, cu, tr, pads, holes, parts };
+  paths = { edge, cu, tr, pads, holes, big, parts };
 }
 const centre = p => { const c = Math.cos(p.a * Math.PI / 180), s = Math.sin(p.a * Math.PI / 180), u = (p.box[0] + p.box[2]) / 2, v = (p.box[1] + p.box[3]) / 2; return [p.x + u * c + v * s, p.y - u * s + v * c]; };
 const toScreen = (x, y) => [(x - view.x) * view.k + wide() / 2, (y - view.y) * view.k + high() / 2], toBoard = (x, y) => [(x - wide() / 2) / view.k + view.x, (y - high() / 2) / view.k + view.y];
@@ -55,7 +58,7 @@ function paint() {
   if (!heatV || !pic) copper("#4b4a45", 1);
   if (pic) { cx.imageSmoothingEnabled = heatV; cx.imageSmoothingQuality = "high"; cx.drawImage(pic, heat ? heat.x0 : box[0], heat ? heat.y0 : box[1], r.nx * r.cell, r.ny * r.cell); }
   if (heatV && pic) copper("#ffffff", 0.13);
-  cx.fillStyle = "#121211"; if (view.k > 5) cx.fill(paths.holes);
+  cx.fillStyle = "#121211"; if (view.k > 5) cx.fill(paths.holes); else cx.fill(paths.big);
   cx.restore(); cx.strokeStyle = shot ? "#161615" : "#d8d8d4"; cx.lineWidth = 1.5 / view.k; cx.stroke(paths.edge);
   const side = l === B.layers.length - 1 ? 1 : 0; cx.globalAlpha = l && !side ? 0.35 : 0.8; cx.lineWidth = 0.8 / view.k; cx.strokeStyle = "#f3f2ee"; cx.stroke(paths.parts[0]); if (side) cx.stroke(paths.parts[1]); cx.globalAlpha = 1;
   if (!heatV && cur) arrows();
