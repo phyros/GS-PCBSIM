@@ -10,6 +10,7 @@ GS-PCBSIM shows how hot a KiCad board gets and how current moves through its cop
 **New in 1.3.0**
 
 - Claude can now simulate your boards. Download `GS-PCBSIM.mcpb` and open it with Claude Desktop, then ask in plain words. It runs on your own computer. [How to add it](https://github.com/phyros/GS-PCBSIM/tree/main/mcp), also for Claude Code.
+- Versions 1.0.0 and 1.1.0 of the Windows app don't update themselves: download this one by hand a last time and replace the old file.
 
 Temperatures are estimates. Chip currents are typical figures to check against datasheets, and the review does not replace a safety check by a qualified engineer.
 
