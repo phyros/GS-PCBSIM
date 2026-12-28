@@ -4,11 +4,12 @@ const hasExample = typeof gspLoads === "function";        // example.js, board.j
 const $ = i => document.getElementById(i), esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt() + ";");
 const deg = (v, d = 0) => v.toFixed(d) + " °C", amp = a => a < 0.0995 ? (a * 1000).toFixed(0) + " mA" : a.toFixed(2) + " A";
 const START = { ambient: 70, ...(hasExample ? EXAMPLE_TEXT.start : {}), vertical: "0", stack: "jlc" };
-const fresh = () => ({ ...START, view: "heat", layer: 0, net: "", tab: "power", watts: {}, flows: [], loads: "auto", supplies: null, volts: {}, amps: {}, eff: 88 });
+const fresh = () => ({ ...START, view: "heat", layer: 0, net: "", tab: "power", watts: {}, flows: [], loads: "auto", supplies: null, volts: {}, amps: {}, eff: 88, mode: "heat", split: innerWidth <= 900 ? "col" : "row", ratio: 0.5 });
 let S = fresh(), now = null, tree = null;                     // now: the open project, {id, name, when, line, thumb}
 let B = null, box = null, paths = null, heat = null, cur = null, range = null, loads = null, run = 0, img = {}, view = { x: 0, y: 0, k: 1 }, sel = null, ref2i = new Map(), own = false, auto = null, found = null, base = "";
 const worker = new Worker("worker.js"), map = $("map");
 let cx = map.getContext("2d"), shot = null;                 // shot: {w, h, marks} while a picture for the PDF is drawn
+const both = bothViews({ change: s => { S.split = s.split; S.ratio = s.ratio; keepState(); } });
 const wide = () => shot ? shot.w : map.clientWidth, high = () => shot ? shot.h : map.clientHeight;
 
 /* ---------- colours ---------- */
@@ -146,6 +147,10 @@ function controls() {
   $("net").hidden = heatV || !cur; if (cur) $("net").innerHTML = `<option value="">${tr`All nets`}</option>` + cur.drops.map(d => `<option${d.net === S.net ? " selected" : ""}>${esc(d.net)}</option>`).join("");
   $("ramp").style.background = `linear-gradient(90deg,${(heatV ? HEAT : CUR).join()})`; $("lo").textContent = heatV ? deg(S.ambient) : JMIN; $("hi").textContent = heatV ? (heat ? deg(hiT()) : "") : JMAX + " A/mm²";
   for (const t of ["power", "review", "parts", "weak", "loads", "basis"]) { $("t-" + t).setAttribute("aria-selected", t === S.tab); $("p-" + t).hidden = t !== S.tab; }
+  const two = S.mode === "both", was = !$("both").hidden; $("m-heat").setAttribute("aria-pressed", !two); $("m-both").setAttribute("aria-pressed", two); $("work").hidden = !now || two; $("both").hidden = !now || !two; if (now && two && !was) { both.show({ split: S.split, ratio: S.ratio }); }
+  keepState();
+}
+function keepState() {
   clearTimeout(saver); if (now) { const n = now; saver = setTimeout(() => Project.save({ ...n, state: S }), 400); }
 }
 const refresh = () => { summary(); reviewTab(); parts(); weak(); basis(); controls(); draw(); };
@@ -161,7 +166,7 @@ function prepare() {
   const p = own ? reviewed() : { sources: auto.sources, nets: auto.nets }, src = new Map(p.sources.map(s => [s.ref, s])); if (now && now.name === base) power();
   for (const [r, w] of Object.entries(S.watts)) src.set(r, { ...(src.get(r) || {}), ref: r, watts: w.watts, ...(w.theta ? { theta: w.theta } : {}) });
   for (const f of S.flows) { const n = netOf(f.from), m = p.nets[n] = p.nets[n] || {}; m[f.from] = (m[f.from] || 0) + f.amps; m[f.to] = (m[f.to] || 0) - f.amps; }
-  loads = { src, nets: p.nets };
+  loads = { src, nets: p.nets }; both.plan(found, tree, S.supplies);
 }
 function calculate() {
   prepare(); range = null; if (cur) cur.done = false; worker.postMessage({ run: ++run, sources: [...loads.src.values()], nets: loads.nets, stack: stack(), plating: 0.018, ambient: S.ambient, vertical: S.vertical === "1" }); $("note").textContent = tr`Calculating`;
@@ -177,6 +182,7 @@ worker.onmessage = ({ data: d }) => {
 worker.onerror = () => { $("sum").textContent = tr`The calculation could not start in this browser.`; };
 
 /* ---------- input ---------- */
+$("m-heat").onclick = () => { S.mode = "heat"; controls(); draw(); }; $("m-both").onclick = () => { S.mode = "both"; controls(); };
 $("v-heat").onclick = () => { S.view = "heat"; controls(); draw(); }; $("v-cur").onclick = () => { S.view = "current"; controls(); draw(); };
 $("layers").onclick = e => { const b = e.target.closest("[data-l]"); if (b) { S.layer = +b.dataset.l; controls(); draw(); } }; $("net").onchange = e => { S.net = e.target.value; controls(); draw(); };
 for (const t of ["power", "review", "parts", "weak", "loads", "basis"]) $("t-" + t).onclick = () => { S.tab = t; if (t === "weak") { S.view = "current"; if (cur && cur.spots.length) S.layer = cur.spots[0].l; } if (t === "parts") S.view = "heat"; controls(); draw(); };
@@ -317,9 +323,9 @@ function ready(d) {
   if (!a.state) S.stack = stackFor(); if (!S.supplies) { const g = found.guess.find(c => c.score > 0); S.supplies = g ? [{ pin: g.pin, net: g.net, volts: g.volts, sure: g.sure }] : []; }
   S.supplies = S.supplies.filter(u => netOf(u.pin) === u.net); S.layer = Math.min(S.layer, B.layers.length - 1); if (S.net && !B.nets.includes(S.net)) S.net = "";
   now = { id: a.id, name: a.name, when: a.keep || Date.now(), line: a.line || "", thumb: a.thumb || "" }; base = a.name; askErr = "";
-  if (a.isNew) Project.save({ ...now, state: S }, B); show(true); buildPaths(); fit(); form1(); refresh(); calculate();
+  if (a.isNew) Project.save({ ...now, state: S }, B); show(true); buildPaths(); both.open(B, box, paths); fit(); form1(); refresh(); calculate();
 }
-function show(work) { $("home").hidden = work; $("work").hidden = $("top").hidden = !work; if (!work) { run++; $("note").textContent = ""; projects(); } scrollTo(0, 0); }
+function show(work) { $("home").hidden = work; $("top").hidden = !work; $("work").hidden = !work; $("both").hidden = true; if (!work) { run++; $("note").textContent = ""; projects(); } scrollTo(0, 0); }
 function keep(line) {
   if (now.line === line && pics === now.id + line) return; pics = now.id + line; const c = document.createElement("canvas"), k = Math.min(1, 192 / heat.nx), W = heat.nx, H = heat.ny, big = document.createElement("canvas"); big.width = W; big.height = H; c.width = Math.max(1, W * k); c.height = Math.max(1, H * k);
   const x = big.getContext("2d"), d = x.createImageData(W, H), hi = hiT(); for (let i = 0; i < W * H; i++) if (heat.area[i]) { const q = Math.max(0, Math.min(255, Math.round((heat.T[i] - S.ambient) / (hi - S.ambient) * 255))) * 3; d.data.set([LH[q], LH[q + 1], LH[q + 2], 255], i * 4); }

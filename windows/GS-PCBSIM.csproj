@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>GS-PCBSIM</AssemblyName>
     <RootNamespace>GsPcbsim</RootNamespace>
-    <Version>1.3.1</Version>
+    <Version>1.4.0</Version>
     <Product>GS-PCBSIM</Product>
     <AssemblyTitle>GS-PCBSIM</AssemblyTitle>
     <Description>KiCad board heat and current analyser</Description>

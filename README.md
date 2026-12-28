@@ -98,6 +98,14 @@ Colour shows how hard the copper works and arrows show the direction. The narrow
 
 ![Current spreading through an inner power plane, with weak spots ranked](docs/current.png)
 
+### See the board in 3D beside a diagram of how it works
+
+**3D and diagram**, at the top, splits the window: the board in 3D on one side, a block diagram on the other, side by side or stacked. Click a block to light up its parts on the board, click a part on the board to find its block, or click a line to see its tracks.
+
+![The board in 3D beside its block diagram, with the serial driver chosen in both](docs/3d-diagram.png)
+
+The diagram is worked out from part values, pin names and net names. The 3D bodies are simple shapes chosen by footprint, because KiCad's own 3D models are not in a project folder. It needs WebGL 2, which current browsers have.
+
 ### Review the board and save it as a PDF
 
 Fixed rules look for parts past their limits, copper that is too narrow, missing protection, capacitors and resistors near their ratings, and relay contacts too close to other copper for mains. Each finding says what is wrong, why it matters and what to do.
@@ -117,17 +125,19 @@ A menu at the top right switches the page, the review and the PDF between Englis
 - project.js: reads a KiCad folder, zip or board file, and saves projects in the browser (IndexedDB).
 - autoload.js: finds supplies, regulators and loads from pin names, values and net names. Its table of typical currents is general knowledge, so the page shows each as a value to check.
 - engine.js, worker.js: read .kicad_pcb and .kicad_sch, rasterise copper, solve heat and current.
+- diagram.js: finds the blocks of a board, how power reaches them and which signals join them, and gives each a place.
+- solid.js: the board in 3D, with WebGL and no library. both.js: the split view, and what a click in one half does in the other.
 - review.js, pdf.js: turn the result into a list of dangers, problems and points to check with fixed rules, and write it as a PDF.
 - example.js, board.json, sample.png: an optional example board with loads reviewed part by part. They are kept out of this public repository, and the page works without them.
 - i18n.js: the Spanish version of every text, and the language switch.
 - windows/: the Windows application, and the test that drives it.
-- test/check.js: the solver against known answers. test/auto.js: automatic loads against the reviewed ones, and pin names read from the schematic. test/language.js: every text has a Spanish version. test/mcp.js: the MCP server as a client sees it.
+- test/check.js: the solver against known answers. test/auto.js: automatic loads against the reviewed ones, and pin names read from the schematic. test/diagram.js: the blocks and links of a small board. test/language.js: every text has a Spanish version. test/mcp.js: the MCP server as a client sees it.
 
 "Look up with Claude" appears only when the page runs inside Claude.
 
 ## Tests
 
-Run the tests with `node test/check.js`, `node test/outline.js`, `node test/auto.js`, `node test/language.js` and `node test/mcp.js`. There is nothing to install or build.
+Run the tests with `node test/check.js`, `node test/outline.js`, `node test/auto.js`, `node test/diagram.js`, `node test/language.js` and `node test/mcp.js`. There is nothing to install or build.
 
 ## License
 

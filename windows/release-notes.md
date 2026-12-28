@@ -7,6 +7,13 @@ GS-PCBSIM shows how hot a KiCad board gets and how current moves through its cop
 - Shows temperature and current on every copper layer, with the weak spots ranked.
 - Works in English and Spanish, including the PDF review. / Funciona en inglés y español, incluida la revisión en PDF.
 
+**New in 1.4.0**
+
+- A new view, **3D and diagram**, at the top of the window. One half shows the board in 3D, the other a block diagram of how it works, made from the board itself: where power comes in, what each regulator makes, and which chips and connectors are joined by which signals.
+- Click a block and its parts light up in 3D. Click a part in 3D and its block lights up in the diagram. Click a line to see its tracks.
+- The halves stand side by side or stacked, and the divider between them can be dragged.
+- Parts are drawn with simple bodies chosen by footprint, not with KiCad's own 3D models.
+
 **New in 1.3.1**
 
 - Boards with rounded edges: rounded rectangles, Bezier curves, ellipses, polygons with arcs and the arcs of older KiCad versions are now read with their true shape. Some of these were drawn with square corners or refused before.

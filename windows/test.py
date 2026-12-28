@@ -69,6 +69,13 @@ with sync_playwright() as pw:
         page.wait_for_selector("#pdf", timeout=5000)
         assert title in page.inner_text("#sum") and page.inner_text("#t-review") == tab, page.inner_text("#sum")
     print("both languages work")
+    page.click("#m-both")
+    page.wait_for_selector("#dia .block")
+    page.locator("#dia .block").first.press("Enter")
+    page.wait_for_selector("#dia .block.on")
+    print("diagram:", page.locator("#dia .block").count(), "blocks, 3D", "missing" if page.is_visible("#s-none") else "shown")
+    page.screenshot(path=out / "diagram.png")
+    page.click("#m-heat")
     browser.new_browser_cdp_session().send("Browser.setDownloadBehavior", {"behavior": "default"})      # Playwright redirects downloads; undo that
     before = set(downloads.glob("StickHub-review*.pdf"))
     page.click("#pdf")
