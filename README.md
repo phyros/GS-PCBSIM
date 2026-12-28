@@ -78,3 +78,7 @@ Put this folder on any web host. To try it locally, run `python -m http.server` 
 Run the tests with `node test/check.js`, `node test/auto.js`, `node test/language.js` and `node test/mcp.js`. There is nothing to install or build.
 
 Temperatures are estimates. Currents of chips are typical figures to check against datasheets, and the review does not replace a safety check by a qualified engineer.
+
+## License
+
+[MIT](LICENSE). The Windows application also contains Microsoft's WebView2 library, which has its own license, included with each release.
