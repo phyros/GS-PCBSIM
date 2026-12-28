@@ -10,6 +10,7 @@ function voltsInName(n) {
   if (/(EN|SENSE|PG|GOOD|FB|DET|MON|ADC|SEL)$/.test(s)) return null;
   if ((m = /(?:^|[^A-Z0-9.]|[A-Z_])(\d{1,2})V(\d{1,2})(?!\d)/.exec(" " + s))) return +(m[1] + "." + m[2]);
   if ((m = /(\d{1,2}(?:\.\d+)?)V/.exec(s))) return +m[1];
+  if ((m = /^\+?(\d{1,2}\.\d{1,2})(?=[_.]|$)/.exec(s))) return +m[1];          // 3.3_A
   if (/^V?USB$|VBUS/.test(s)) return 5;
   return null;
 }
@@ -28,7 +29,7 @@ const KNOWN = [[/ESP32-?S3/i, 340, "Wi-Fi transmitting"], [/ESP32-?C[36]/i, 335,
   [/ICE40|XC6S|XC7|EP4CE|10M\d|LFE5|XCR3/i, 150, "depends on the design"], [/CP210|FT232|FT231|CH34\d|MCP2200/i, 15, ""], [/FT2232|FT4232/i, 70, ""], [/USB25\d\d|FE1\.1|XR224|GL85|TUSB/i, 90, "hub"], [/micro ?SD|SD[_ ]?card|DM3/i, 200, "writing"], [/OLED|SSD13/i, 30, ""], [/LCD|TFT|ILI9/i, 80, ""], [/W25Q|AT25|MX25|GD25|IS25/i, 15, ""], [/WS2812|SK6812/i, 36, "all colours on"],
   [/MAX485|SN65HVD|SP3485|THVD/i, 30, "driving the bus"], [/MCP25[56]|TJA10|82C251/i, 40, "driving the bus"], [/MAX2?32\d\d?|MAX202|SP32/i, 10, ""], [/SN74|74(HC|LVC|AHC|LV|CB)|TXU|TXB|TXS|NC7/i, 1, ""], [/TCA|PCA9|PCF85|MCP23|DS3231|SHT|BME|BMP|AT24|24LC|TPS38|LM75/i, 0.5, ""], [/MHz|oscillator|TCXO/i, 15, ""], [/MPU-?\d|LSM|ICM|BNO/i, 4, ""]];
 const RELAY = [[/G5Q/i, 80], [/SRD-|JQC|SLA-/i, 75], [/G6K|EC2|TQ2/i, 25], [/G5V|G5LE|G2R/i, 80]];
-const LEDV = 2, OPTO = /LTV|PC8\d\d|TLP|EL8\d\d|6N1|G?AQY|AQV|MOC30|CPC1|VO\d{3}/i;
+const CHARGER = /BQ24\d|BQ25\d|MCP7383|LTC40|MAX77|IP5306/i, LEDV = 2, OPTO = /LTV|PC8\d\d|TLP|EL8\d\d|6N1|G?AQY|AQV|MOC30|CPC1|VO\d{3}/i;
 
 /* Junction or body to board, °C/W, typical for the package. */
 function package_(b, i, pads) {
@@ -47,11 +48,11 @@ function survey(b) {
   const edges = [], loads = [], conns = [], isRail = b.nets.map((n, k) => k > 0 && !gnd[k] && (onNet[k].some(p => /^power_/.test(p.t || "")) || (voltsInName(n) !== null && onNet[k].length > 1)));
   const pure = new Set(), notes = [];
   b.parts.forEach((part, i) => {
-    const P = at[i], v = part.val || "", pre = (/^[A-Z]+/i.exec(part.ref) || [""])[0].toUpperCase(), nets = [...new Set(P.map(p => p.net).filter(n => n && !/^unconnected-/.test(b.nets[n])))]; const plug = /^(J|P|CN|X|CON|USB|BT|B|BAT|TB|BUS|JP|H)$/.test(pre); if (part.dnp || !nets.length || (nets.length < 2 && !plug)) return;
+    const P = at[i], v = part.val || "", pre = (/^[A-Z]+/i.exec(part.ref) || [""])[0].toUpperCase(), nets = [...new Set(P.map(p => p.net).filter(n => n && !/^unconnected-/.test(b.nets[n])))]; const plug = /^(J|P|CN|X|CON|USB|BT|B|BAT|TB|BUS|JP|H)$/.test(pre); if ((part.dnp && !plug) || !nets.length || (nets.length < 2 && !plug)) return;
     const live = p => p.net && !gnd[p.net] && !/^unconnected-/.test(netName(p)), by = re => P.filter(p => live(p) && re.test(nm(p)));
     const gp = P.filter(p => p.net && gnd[p.net]), led = pre === "LED" || (pre === "D" && (/LED/i.test(part.fp + v) || /\b(red|green|yellow|blue|white|amber|orange)\b/i.test(v)));
     if (/^(JP|SJ|SW|S|SW_\w*)$/.test(pre) && nets.length === 2 && !gnd[nets[0]] && !gnd[nets[1]]) { const [p, q] = nets.map(n => P.filter(x => x.net === n)); if (p.length && q.length && nets.every(n => !/^unconnected-/.test(b.nets[n]))) edges.push({ i, kind: "J", a: p, z: q, two: true }); return; }
-    if (plug && pre !== "JP" && !/MHz/i.test(v)) { if (pre !== "H") conns.push({ i, pads: P }); if (!KNOWN.some(k => k[0].test(v + " " + part.fp)) || pre === "BT" || pre === "B") { for (const n of nets.filter(n => isRail[n])) loads.push({ i, net: n, pins: P.filter(p => p.net === n), gnd: gp, kind: "connector" }); return; } }
+    if (plug && pre !== "JP" && !/MHz/i.test(v)) { if (pre !== "H") conns.push({ i, pads: P }); if (part.dnp || !KNOWN.some(k => k[0].test(v + " " + part.fp)) || pre === "BT" || pre === "B") { for (const n of nets.filter(n => isRail[n])) loads.push({ i, net: n, pins: P.filter(p => p.net === n), gnd: gp, kind: "connector" }); return; } }
     if (led || pre === "C" || /TVS|ESD|SMBJ|SMAJ|P6KE|USBLC|TPD\d|PRTR|varistor/i.test(v) || /^(TP|MH|LOGO|SW|S|Y|FID)$/.test(pre) && !P.some(p => /^power_/.test(p.t || ""))) return;
     if (nets.length === 2 && /^(F|FB|L|R|D|FUSE)$/.test(pre)) {
       const [p, q] = nets.map(n => P.filter(x => x.net === n)); if (pre === "R") { const r = ohms(v); if (r === null || r > 1) return; edges.push({ i, kind: "R", r, a: p, z: q, two: true }); return; }
@@ -73,12 +74,24 @@ function survey(b) {
         if (z.length) { edges.push({ i, kind: "conv", a: inn, z, sw, coil, near: at[coil].filter(p => p.net === sw[0].net), catch: D, boost, g: gp }); conv = true; }
       }
     }
+    const cell = CHARGER.test(v) ? by(/^V?BATT?\d*$/) : [], out = cell.length ? out0.filter(p => p.net !== cell[0].net) : [];
+    if (cell.length && inn.length) {                            // a battery charger: the input feeds the system and the battery, and the battery feeds the system when there is no input
+      if (out.length) edges.push({ i, kind: "reg", a: inn, z: out, g: gp, minus: [], guess: 4.4 }, { i, kind: "J", a: cell, z: out });
+      edges.push({ i, kind: "reg", a: inn, z: cell, g: gp, minus: [], guess: 3.7 }); conv = true;
+    }
+    const l1 = by(/^L1$/), l2 = by(/^L2$/);
+    if (!conv && l1.length && l2.length && out0.length && inn.length) {      // buck-boost with its coil between two pins
+      const coil = onNet[l1[0].net].map(p => p.c).find(c => /^L\d/i.test(b.parts[c].ref) && at[c].some(p => p.net === l2[0].net));
+      if (coil !== undefined) { edges.push({ i, kind: "conv", a: inn, z: out0, sw: l1, coil, near: [], boost: true, g: gp }); conv = true; }
+    }
     if (!conv && out0.length && inn.length) {
       for (const n of new Set(out0.map(p => p.net))) { const z = out0.filter(p => p.net === n), a = inn.filter(p => p.net !== n); for (const m of new Set(a.map(p => p.net))) edges.push({ i, kind: minus.length ? "iso" : "reg", a: a.filter(p => p.net === m), z, g: gp, minus }); }
       conv = P.length <= 12 && !heavy && !/^X|^Y/.test(pre);
     }
     if (conv) { pure.add(i); return; }
-    const sup = P.filter(p => live(p) && (p.t ? p.t === "power_in" : /^(A|D|P|IO|USB_?)?V(CC|DD|IO|BUS|S)[A-Z]*\d*$/.test(nm(p)))); if (!sup.length) return;
+    const sup = P.filter(p => live(p) && (p.t ? p.t === "power_in" : /^(A|D|P|IO|USB_?)?V(CC|DD|IO|BUS|S)[A-Z]*\d*$/.test(nm(p))));
+    if (!sup.length && gp.length && !P.some(p => p.f || p.t)) sup.push(...P.filter(p => live(p) && isRail[p.net]));      // no pin names at all: go by the nets
+    if (!sup.length) return;
     for (const n of new Set(sup.map(p => p.net))) loads.push({ i, net: n, pins: sup.filter(p => p.net === n), gnd: gp, kind: "chip", share: sup.filter(p => p.net === n).length / sup.length });
   });
   return { at, onNet, nm, gnd, id, edges, loads, conns, isRail, notes };
@@ -93,7 +106,7 @@ function reach(b, s, supplies, volts = {}) {
     const a = back ? e.z : e.a, z = back ? e.a : e.z, k = order[q], t = z[0].net; if (!a.some(p => p.net === k) || V.has(t) || s.gnd[t]) continue;
     if (e.kind === "L" && s.edges.some(c => c.coil === e.i)) continue;                       // the converter's own coil
     const vin = V.get(k); let v = vn(t);
-    if (v === null) { if (e.kind === "D") v = vin - 0.5; else if (["R", "F", "FB", "L", "Q", "J"].includes(e.kind)) v = vin; else { v = voltsInValue(b.parts[e.i].val); if (v === null || (v > vin && !e.boost)) { unknown.add(t); v = vin; } } }
+    if (v === null) { if (e.kind === "D") v = vin - 0.5; else if (["R", "F", "FB", "L", "Q", "J"].includes(e.kind)) v = vin; else if (e.guess) { unknown.add(t); v = Math.min(vin, e.guess); } else { v = voltsInValue(b.parts[e.i].val); if (v === null || (v > vin && !e.boost)) { unknown.add(t); v = vin; } } }
     V.set(t, v); feed.set(t, { e, a: a.filter(p => p.net === k), z, from: k }); order.push(t);
   }
   return { V, feed, order, unknown };

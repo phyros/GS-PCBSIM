@@ -525,14 +525,17 @@ function copperGap(b, nets, far) {
   }
   return best;
 }
-/* Compares the schematic with the board: parts missing from the board, other values, and parts marked "do not populate". */
+/* Compares the schematic with the board: parts missing from the board, other values, and parts marked "do not populate".
+   Pads that carry no pin name or type on the board get them from the schematic, because finding supplies and loads depends on them. */
 function checkSheets(b, sheets) {
-  const on = new Map(b.parts.map(p => [p.ref, p])), seen = new Map(), get = (l, k) => l.find(x => Array.isArray(x) && x[0] === k), all = (l, k) => l.filter(x => Array.isArray(x) && x[0] === k);
-  for (const s of sheets) for (const y of all(parseSexp(s.text), "symbol")) {
+  const on = new Map(b.parts.map(p => [p.ref, p])), seen = new Map(), pins = new Map(), get = (l, k) => l.find(x => Array.isArray(x) && x[0] === k), all = (l, k) => l.filter(x => Array.isArray(x) && x[0] === k);
+  for (const s of sheets) { const tree = parseSexp(s.text), lib = new Map(); for (const y of all(get(tree, "lib_symbols") || [], "symbol")) lib.set(y[1], all(y, "symbol").flatMap(u => all(u, "pin")).map(p => [(get(p, "number") || [])[1], (get(p, "name") || [])[1], p[1]])); for (const y of all(tree, "symbol")) {
     const prop = n => (all(y, "property").find(p => p[1] === n) || [])[2], flag = k => (get(y, k) || [])[1], refs = new Set(), i = get(y, "instances"); if (flag("on_board") === "no") continue;
     if (i) for (const p of all(i, "project")) for (const q of all(p, "path")) { const r = get(q, "reference"); if (r) refs.add(r[1]); } if (!refs.size && prop("Reference")) refs.add(prop("Reference"));
     for (const r of refs) if (!/^#|\?$/.test(r)) seen.set(r, { val: prop("Value") || "", dnp: flag("dnp") === "yes" });
-  }
+    for (const r of refs) pins.set(r, lib.get(flag("lib_name")) || lib.get(flag("lib_id")) || []);
+  } }
+  for (const p of b.pads) if (!p.f && !p.t && p.n !== "") { const q = (pins.get(b.parts[p.c].ref) || []).find(q => q[0] === p.n); if (q) { if (q[1] && q[1] !== "~") p.f = q[1]; p.t = q[2]; } }
   const missing = [], changed = [], left = []; for (const [r, s] of seen) { const p = on.get(r); if (!p) { if (!s.dnp) missing.push(r); continue; } if (s.dnp && !p.dnp) { p.dnp = 1; } if (p.dnp) left.push(r); if (s.val && p.val && s.val !== p.val) changed.push(`${r} (${p.val} on the board, ${s.val} in the schematic)`); }
   return { sheets: sheets.length, missing, changed, left };
 }
