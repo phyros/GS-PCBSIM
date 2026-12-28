@@ -1,10 +1,80 @@
-# GS-PCBSIM: KiCad board heat and current analyser
+# GS-PCBSIM: let Claude simulate your KiCad boards
 
-A static website. Add a KiCad project (folder, zip or `.kicad_pcb`) and see how hot the board gets, how current moves through its copper, and a review of dangers and problems that can be saved as a PDF. Files are read in the browser and are not uploaded.
+An MCP server that lets Claude read a KiCad board, calculate how hot it gets and how current moves through its copper, and tell you what is wrong or dangerous and how to fix it. You ask in plain words:
+
+> How hot does the board in C:\Boards\Motor get at 50 °C? It runs from 24 V at J1.
+
+> Which tracks are too narrow if the motor on J5 draws 3 A?
+
+> Show me the current on the bottom layer, then save the review as a PDF in Spanish.
+
+![Temperature map drawn by the MCP server, with the regulator at 114 °C and the other warm parts labelled](docs/mcp-heat.png)
+
+It runs on your own computer, so board files are not uploaded. The figures, texts and pictures it returns become part of your conversation with Claude.
+
+## Add it to Claude
+
+### Claude Desktop, Windows and macOS
+
+1. Download `GS-PCBSIM.mcpb` from the [latest release](https://github.com/phyros/GS-PCBSIM/releases/latest).
+2. Double-click it, or in Claude open **Settings > Extensions > Advanced settings > Install Extension…** and choose it.
+3. Choose **Install**, then ask Claude about a board.
+
+Nothing else is needed. To update, install the file from a newer release.
+
+### Claude Code
+
+This needs [Node.js](https://nodejs.org) 18 or later, and Git.
+
+```
+claude mcp add --scope user gs-pcbsim -- npx -y github:phyros/GS-PCBSIM
+```
+
+On Windows, without WSL, write `cmd /c npx` in place of `npx`.
+
+### Other MCP clients
+
+Run `npx -y github:phyros/GS-PCBSIM`, or `node mcp/server.js` in a copy of this repository, as a stdio server.
+
+The server can't be added to Claude on the web or on a phone, because those reach only servers on the internet.
+
+## What Claude can do with it
+
+| Tool | What it does |
+| - | - |
+| `find_boards` | Lists the KiCad boards in a folder |
+| `inspect_board` | Reads supplies, rails and loads, and says which figures are guesses |
+| `simulate_board` | Calculates temperatures and copper currents, and lists dangers and problems with their fixes |
+| `board_picture` | Draws one copper layer, coloured by heat or by current |
+| `save_review_pdf` | Saves the review as a PDF, beside the board unless you name another place. It never replaces a file |
+
+Every tool but the last only reads. You can tell Claude the supply voltage, the current or heat of a part, the air temperature, the layer thicknesses and more. Give it the project folder rather than the board file alone, because the schematic helps to find the loads. The findings and the PDF can be in English or Spanish.
+
+![Current on the top layer drawn by the MCP server, with arrows and the narrowest places in percent of the guideline](docs/mcp-current.png)
+
+Large boards take a minute or more. If Claude stops waiting, ask it to try again.
+
+Temperatures are estimates. Currents of chips are typical figures to check against datasheets, and the review does not replace a safety check by a qualified engineer.
+
+## Without Claude
+
+The same calculation also comes as a Windows application and as a website, where you can move around the board and change each value by hand.
+
+### Windows application
+
+`GS-PCBSIM.exe` is one small file for 64-bit Windows 10 and 11. There is nothing to install, and it works without internet. It shows the same page in its own window, using the Edge WebView2 that Windows already has. Projects are kept in `%LOCALAPPDATA%\GS-PCBSIM`, apart from those saved in a browser.
+
+From version 1.2.0 it keeps itself up to date: at each start it asks GitHub for the latest release, downloads a newer one, checks its SHA-256 and replaces its own file. A strip in the window then offers a restart. It sends nothing about you or your boards. Start it with `--no-update` to turn this off.
+
+[Download the latest release](../../releases/latest). GitHub builds the file and tests it on Windows after every change to the code. To build it yourself, install the .NET 8 SDK and run `dotnet build windows/GS-PCBSIM.csproj -c Release -o build`. The file is not signed, so Windows may warn before the first start.
+
+### Website
+
+Put this folder on any web host. To try it locally, run `python -m http.server` here and open the address it prints. Opening index.html straight from disk does not work, because the page uses a worker.
+
+## What the application and the website show
 
 ![Temperature map of a board with the review beside it](docs/temperature-review.png)
-
-## What it does
 
 ### Add a KiCad project
 
@@ -20,7 +90,7 @@ The page works out where power comes in, which regulators feed which nets and wh
 
 ### Show the temperature
 
-Heat spreads through the board's own tracks, pours, planes and vias, and leaves by still air and radiation. The picture at the top shows the result, with the hottest parts labelled. Air temperature, mounting and copper thickness can be changed.
+Heat spreads through the board's own tracks, pours, planes and vias, and leaves by still air and radiation. The picture at the start of this section shows the result, with the hottest parts labelled. Air temperature, mounting and copper thickness can be changed.
 
 ### Follow the current through every layer
 
@@ -34,32 +104,15 @@ Fixed rules look for parts past their limits, copper that is too narrow, missing
 
 ![Two pages of the PDF review](docs/review-pdf.png)
 
-The pictures show `kit-dev-coldfire-xilinx_5213`, a demo board that comes with KiCad, with loads found automatically and an assumed 12 V supply.
+The pictures on this page show `kit-dev-coldfire-xilinx_5213`, a demo board that comes with KiCad, with loads found automatically and an assumed 12 V supply.
 
 ### Use it in English or Spanish
 
 A menu at the top right switches the page, the review and the PDF between English and Spanish. At first it follows the language of the browser or of Windows.
 
-## Run it
-
-### Windows application
-
-`GS-PCBSIM.exe` is one small file for 64-bit Windows 10 and 11. There is nothing to install, and it works without internet. It shows the same page in its own window, using the Edge WebView2 that Windows already has. Projects are kept in `%LOCALAPPDATA%\GS-PCBSIM`, apart from those saved in a browser.
-
-From version 1.2.0 it keeps itself up to date: at each start it asks GitHub for the latest release, downloads a newer one, checks its SHA-256 and replaces its own file. A strip in the window then offers a restart. It sends nothing about you or your boards. Start it with `--no-update` to turn this off.
-
-[Download the latest release](../../releases/latest). GitHub builds the file and tests it on Windows after every change to the code. To build it yourself, install the .NET 8 SDK and run `dotnet build windows/GS-PCBSIM.csproj -c Release -o build`. The file is not signed, so Windows may warn before the first start.
-
-### In Claude
-
-An MCP server lets Claude simulate your boards when you ask in plain words. It runs on your own computer, and Claude Desktop installs it from one file. See [how to add it](mcp/README.md).
-
-### Website
-
-Put this folder on any web host. To try it locally, run `python -m http.server` here and open the address it prints. Opening index.html straight from disk does not work, because the page uses a worker.
-
 ## Files
 
+- mcp/: the MCP server for Claude. [How it is built](mcp/README.md).
 - index.html, app.css, app.js: the page. Projects are added on the first screen and kept in the browser.
 - project.js: reads a KiCad folder, zip or board file, and saves projects in the browser (IndexedDB).
 - autoload.js: finds supplies, regulators and loads from pin names, values and net names. Its table of typical currents is general knowledge, so the page shows each as a value to check.
@@ -68,16 +121,13 @@ Put this folder on any web host. To try it locally, run `python -m http.server` 
 - example.js, board.json, sample.png: an optional example board with loads reviewed part by part. They are kept out of this public repository, and the page works without them.
 - i18n.js: the Spanish version of every text, and the language switch.
 - windows/: the Windows application, and the test that drives it.
-- mcp/: the MCP server for Claude.
 - test/check.js: the solver against known answers. test/auto.js: automatic loads against the reviewed ones, and pin names read from the schematic. test/language.js: every text has a Spanish version. test/mcp.js: the MCP server as a client sees it.
 
 "Look up with Claude" appears only when the page runs inside Claude.
 
-## Tests and limits
+## Tests
 
 Run the tests with `node test/check.js`, `node test/auto.js`, `node test/language.js` and `node test/mcp.js`. There is nothing to install or build.
-
-Temperatures are estimates. Currents of chips are typical figures to check against datasheets, and the review does not replace a safety check by a qualified engineer.
 
 ## License
 
