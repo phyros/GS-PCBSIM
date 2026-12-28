@@ -12,8 +12,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
       - run: node test/check.js && node test/auto.js && node test/language.js
@@ -24,7 +24,7 @@ jobs:
           mkdir alone
           cp build/GS-PCBSIM.exe alone/
           python windows/test.py alone/GS-PCBSIM.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: GS-PCBSIM
