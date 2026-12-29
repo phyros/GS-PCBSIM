@@ -62,9 +62,9 @@ The same calculation also comes as a Windows application and as a website, where
 
 ### Windows application
 
-`GS-PCBSIM.exe` is one small file for 64-bit Windows 10 and 11. There is nothing to install, and it works without internet. It shows the same page in its own window, using the Edge WebView2 that Windows already has. Projects are kept in `%LOCALAPPDATA%\GS-PCBSIM`, apart from those saved in a browser.
+`GS-PCBSIM.exe` is one small file for 64-bit Windows 10 and 11. There is nothing to install, and it works without internet, except for 3D models that are not on the computer. It shows the same page in its own window, using the Edge WebView2 that Windows already has. Projects are kept in `%LOCALAPPDATA%\GS-PCBSIM`, apart from those saved in a browser.
 
-From version 1.2.0 it keeps itself up to date: at each start it asks GitHub for the latest release, downloads a newer one, checks its SHA-256 and replaces its own file. A strip in the window then offers a restart. It sends nothing about you or your boards. Start it with `--no-update` to turn this off.
+From version 1.2.0 it keeps itself up to date: at each start it asks GitHub for the latest release, downloads a newer one, checks its SHA-256 and replaces its own file. A strip in the window then offers a restart. The update check sends nothing about you or your boards. Start it with `--no-update` to turn this off.
 
 [Download the latest release](../../releases/latest). GitHub builds the file and tests it on Windows after every change to the code. To build it yourself, install the .NET 8 SDK and run `dotnet build windows/GS-PCBSIM.csproj -c Release -o build`. The file is not signed, so Windows may warn before the first start.
 
@@ -104,7 +104,14 @@ Colour shows how hard the copper works and arrows show the direction. The narrow
 
 ![The board in 3D beside its block diagram, with the serial driver chosen in both](docs/3d-diagram.png)
 
-The diagram is worked out from part values, pin names and net names. The 3D bodies are simple shapes chosen by footprint, because KiCad's own 3D models are not in a project folder. It needs WebGL 2, which current browsers have.
+The diagram is worked out from part values, pin names and net names. The view needs WebGL 2, which current browsers have.
+
+Each part's 3D model is looked for in this order: in the project (its folder, or embedded in the board), in the KiCad installed on the computer, and in KiCad's library on gitlab.com. A part without a model anywhere gets a simple shape chosen by its footprint. Models are converted once and then kept.
+
+- The Windows application finds KiCad by itself. In a browser, choose the `3dmodels` folder under **3D models**, or let the page download them.
+- Only models missing on the computer are downloaded. GitLab then sees the names of those library models, nothing else about the board. Untick **Download missing models from KiCad's library** to turn that off.
+- Inside Claude the page can't download, so there the folder is the only way.
+- STEP and VRML (`.wrl`) models are read.
 
 ### Review the board and save it as a PDF
 
@@ -126,6 +133,7 @@ A menu at the top right switches the page, the review and the PDF between Englis
 - autoload.js: finds supplies, regulators and loads from pin names, values and net names. Its table of typical currents is general knowledge, so the page shows each as a value to check.
 - engine.js, worker.js: read .kicad_pcb and .kicad_sch, rasterise copper, solve heat and current.
 - diagram.js: finds the blocks of a board, how power reaches them and which signals join them, and gives each a place.
+- models.js: finds and keeps the 3D models. model-worker.js: turns STEP and VRML files into triangles, with the libraries in vendor/. windows/KiCad.cs: finds the KiCad on the computer.
 - solid.js: the board in 3D, with WebGL and no library. both.js: the split view, and what a click in one half does in the other.
 - review.js, pdf.js: turn the result into a list of dangers, problems and points to check with fixed rules, and write it as a PDF.
 - example.js, board.json, sample.png: an optional example board with loads reviewed part by part. They are kept out of this public repository, and the page works without them.
@@ -137,8 +145,8 @@ A menu at the top right switches the page, the review and the PDF between Englis
 
 ## Tests
 
-Run the tests with `node test/check.js`, `node test/outline.js`, `node test/auto.js`, `node test/diagram.js`, `node test/language.js` and `node test/mcp.js`. There is nothing to install or build.
+Run the tests with `node test/check.js`, `node test/outline.js`, `node test/auto.js`, `node test/diagram.js`, `node test/models.js`, `node test/language.js` and `node test/mcp.js`. There is nothing to install or build.
 
 ## License
 
-[MIT](LICENSE). The Windows application also contains Microsoft's WebView2 library, which has its own license, included with each release.
+[MIT](LICENSE). The Windows application also contains Microsoft's WebView2 library, which has its own license, included with each release. Reading 3D models uses occt-import-js and Open CASCADE (LGPL-2.1) and fzstd (MIT), unchanged, with their licenses in [vendor/](vendor/README.md). KiCad's 3D models are not part of this repository; KiCad shares them under CC-BY-SA 4.0.

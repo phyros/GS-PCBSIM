@@ -43,6 +43,7 @@
   <canvas id="gl" tabindex="0" aria-label="Board in 3D. Drag to turn, right-drag or Shift and drag to move, scroll to zoom, arrow keys to turn."></canvas>
   <div class="tools"><div class="seg" role="group" aria-label="Look from"><button id="s-angle">Angled</button><button id="s-top">Top</button><button id="s-bottom">Bottom</button></div></div>
   <div class="zoom"><button id="s-in" aria-label="Zoom in">+</button><button id="s-out" aria-label="Zoom out">−</button></div>
+  <details id="m-box"><summary>3D models</summary><div><p id="m-say" role="status"></p><label id="m-net"><input type="checkbox" id="m-online"> <span>Download missing models from KiCad's library</span></label><p class="soft" id="m-net-say">KiCad's library is on gitlab.com, which then sees the names of the models. Each is downloaded once.</p><p><label class="btn" for="m-dir">Choose KiCad models folder<input id="m-dir" type="file" webkitdirectory multiple></label></p><div id="m-missing"></div></div></details>
   <p class="hint">Drag to turn, right-drag to move, scroll to zoom</p>
   <div id="s-name" hidden></div><output id="s-tip" hidden></output>
   <p id="s-none" hidden>This browser can't show 3D, because WebGL 2 is missing or turned off. The diagram still works.</p>
@@ -54,4 +55,4 @@
   <div id="about" role="region" aria-label="About the chosen part" aria-live="polite" tabindex="0"></div>
  </div>
 </section>
-<script src="i18n.js"></script><script src="example.js"></script><script src="autoload.js"></script><script src="project.js"></script><script src="pdf.js"></script><script src="review.js"></script><script src="diagram.js"></script><script src="solid.js"></script><script src="both.js"></script><script src="app.js"></script></body></html>
+<script src="i18n.js"></script><script src="example.js"></script><script src="autoload.js"></script><script src="project.js"></script><script src="pdf.js"></script><script src="review.js"></script><script src="models.js"></script><script src="diagram.js"></script><script src="solid.js"></script><script src="both.js"></script><script src="app.js"></script></body></html>

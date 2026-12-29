@@ -1,5 +1,5 @@
 """Runs the built .exe on Windows, analyses a KiCad demo board in it and saves the review as a PDF."""
-import ctypes, json, pathlib, subprocess, sys, time, urllib.request
+import ctypes, json, os, pathlib, subprocess, sys, time, urllib.request
 from playwright.sync_api import sync_playwright
 
 exe, out = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path("test-output").resolve()
@@ -7,6 +7,9 @@ out.mkdir(exist_ok=True)
 board = out / "StickHub.kicad_pcb"
 urllib.request.urlretrieve("https://gitlab.com/kicad/code/kicad/-/raw/9.0/demos/stickhub/StickHub.kicad_pcb", board)
 downloads = pathlib.Path.home() / "Downloads"
+kicad = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Programs/KiCad/9.0/share/kicad/3dmodels/Test.3dshapes"      # stands in for an installed KiCad
+kicad.mkdir(parents=True, exist_ok=True)
+(kicad / "a b.wrl").write_text("#VRML V2.0 utf8")
 
 
 def attach(pw):
@@ -74,6 +77,10 @@ with sync_playwright() as pw:
     page.locator("#dia .block").first.press("Enter")
     page.wait_for_selector("#dia .block.on")
     print("diagram:", page.locator("#dia .block").count(), "blocks, 3D", "missing" if page.is_visible("#s-none") else "shown")
+    assert page.evaluate("fetch(kicadModels.KICAD9_3DMODEL_DIR + '/Test.3dshapes/a%20b.wrl').then(r => r.text())") == "#VRML V2.0 utf8", "the models of the installed KiCad can't be read"
+    page.wait_for_function("/have their real model/.test(document.getElementById('m-say').textContent)", timeout=120000)
+    print("3D models:", page.evaluate("document.getElementById('m-say').textContent"))
+    assert not page.evaluate("document.getElementById('m-say').textContent").startswith("0 "), page.evaluate("document.getElementById('m-missing').textContent")
     page.screenshot(path=out / "diagram.png")
     page.click("#m-heat")
     browser.new_browser_cdp_session().send("Browser.setDownloadBehavior", {"behavior": "default"})      # Playwright redirects downloads; undo that

@@ -9,7 +9,7 @@ function keys(src) {
   const template = tagged => { let text = "", n = 0; while (src[i] !== "`") { if (src[i] === "\\") { text += src[i + 1]; i += 2; } else if (src.startsWith("${", i)) { i += 2; code("}"); text += `{${n++}}`; } else text += src[i++]; } i++; if (tagged) out.push(text); };
   code(); return out;
 }
-const want = new Set(), files = ["app.js", "review.js", "autoload.js", "engine.js", "worker.js", "project.js", "diagram.js", "solid.js", "both.js", "example.js"].filter(f => fs.existsSync(at(f)));
+const want = new Set(), files = ["app.js", "review.js", "autoload.js", "engine.js", "worker.js", "project.js", "diagram.js", "models.js", "solid.js", "both.js", "example.js"].filter(f => fs.existsSync(at(f)));
 for (const f of files) for (const k of keys(fs.readFileSync(at(f), "utf8"))) want.add(k);
 const html = fs.readFileSync(at("index.html"), "utf8").replace(/<select class="lang"[\s\S]*?<\/select>/g, "").replace(/<script[\s\S]*?<\/script>/g, ""), body = html.slice(html.indexOf("<body>"));
 for (const m of body.matchAll(/>([^<]*[A-Za-z][^<]*)</g)) want.add(m[1].trim()); for (const m of html.matchAll(/aria-label="([^"]+)"/g)) want.add(m[1]); want.add(/<title>(.*?)<\/title>/.exec(html)[1]);

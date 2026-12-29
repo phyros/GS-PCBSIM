@@ -1,12 +1,12 @@
 "use strict";
-/* The board in 3D, drawn with WebGL 2 and no library. KiCad's own 3D models are not in a project folder, so each part gets a plain body,
+/* The board in 3D, drawn with WebGL 2 and no library. A part without a 3D model (see models.js) gets a plain body,
    chosen by its footprint name and sized by its outline.
-   solidBoard(canvas, on) → {load, mark, look, focus, zoom, turn, pick, screen, draw, ok} */
+   solidBoard(canvas, on) → {load, model, mark, look, focus, zoom, turn, pick, screen, draw, ok} */
 
 /* A part's body as simple shapes in its own axes, in mm: boxes {box: [u0, v0, z0, u1, v1, z1], c, in} and cylinders {can: [u, v, r, z0, z1], c}. */
 function partBody(p, pads) {
   const out = [], t = p.fp + " " + p.val, pre = (/^[A-Z]+/i.exec(p.ref) || [""])[0].toUpperCase(), through = pads.some(q => q.drill && !q.bare), box = (u0, v0, z0, u1, v1, z1, c, inn = 0) => out.push({ box: [u0, v0, z0, u1, v1, z1], c, in: inn }), can = (u, v, r, z0, z1, c) => out.push({ can: [u, v, r, z0, z1], c });
-  if (p.dnp || !pads.some(q => !q.bare) || /^(H|MH|TP|LOGO|FID|G|NT|JP|SJ)$/.test(pre) && !/Header|JUMPER|SMA/i.test(t) || /TestPoint|MountingHole|Fiducial|SolderJumper|NetTie|logo/i.test(p.fp)) return out;
+  if (p.dnp || !pads.some(q => !q.bare) || /^(H|MH|TP|LOGO|FID|G|NT|JP|SJ)$/.test(pre) && !/Header|JUMPER|SMA/i.test(t) || /TestPoint|MountingHole(?!s)|Fiducial|SolderJumper|NetTie|logo/i.test(p.fp)) return out;
   let [a, b, d, e] = p.box; const P = pads.filter(q => !q.bare), pu = P.flatMap(q => [q.u - q.hu, q.u + q.hu]), pv = P.flatMap(q => [q.v - q.hv, q.v + q.hv]), pa = Math.min(...pu), pb = Math.min(...pv), pd = Math.max(...pu), pe = Math.max(...pv);
   if (Math.min(d - a, e - b) < 0.25 * Math.min(pd - pa, pe - pb) || Math.min(d - a, e - b) < 0.9 && through) { a = Math.min(a, pa); b = Math.min(b, pb); d = Math.max(d, pd); e = Math.max(e, pe); }
   const w = d - a, h = e - b, m = Math.min(w, h), mu = (a + d) / 2, mv = (b + e) / 2, told = /_H(\d+(?:\.\d+)?)/.exec(p.fp), tall = v => told ? +told[1] : v;
@@ -62,24 +62,26 @@ function solidBoard(canvas, on) {
   const gl = canvas.getContext("webgl2", { antialias: true, alpha: false }); if (!gl) return { ok: false };
   const HEAD = "#version 300 es\nprecision highp float;", make = (vs, fs) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, HEAD + s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); } gl.linkProgram(p); return p; };
   const LIGHT = "vec3 lit(vec3 c,vec3 n,vec3 v,float shine){n=normalize(n);v=normalize(v);if(dot(n,v)<0.)n=-n;vec3 l=normalize(v+vec3(-.35,.45,.5)*1.1);float d=.42+.62*max(0.,dot(n,l)),s=pow(max(0.,dot(n,normalize(l+v))),40.)*shine;return c*d+s;}";
-  let solid, face, line;
+  let solid, face, line, real;
   const programs = () => {
-    solid = make("layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec3 c;layout(location=3)in float id;uniform mat4 M;uniform sampler2D st;out vec3 N,C,P;flat out float s;void main(){gl_Position=M*vec4(p,1);N=n;C=c;P=p;s=id<0.?-1.:floor(texelFetch(st,ivec2(int(id)%1024,int(id)/1024),0).r*255.+.5);}",
-      "in vec3 N,C,P;flat in float s;uniform vec3 eye;uniform float dim;out vec4 o;" + LIGHT + "void main(){vec3 c=C;if(s==1.)c=mix(c,vec3(1.,.86,0.),.88);else if(s==2.)c=mix(c,vec3(.95,.78,.1),.5);else if(dim>0.)c=mix(c,vec3(.17,.19,.18),.62);if(s==4.)c=mix(c,vec3(1.),.35);o=vec4(lit(c,N,eye-P,s==1.?.12:.22),1);}");
+    const SHOW = "in vec3 N,C,P;flat in float s;uniform vec3 eye;uniform float dim;out vec4 o;" + LIGHT + "void main(){vec3 c=C;if(s==1.)c=mix(c,vec3(1.,.86,0.),.88);else if(s==2.)c=mix(c,vec3(.95,.78,.1),.5);else if(dim>0.)c=mix(c,vec3(.17,.19,.18),.62);if(s==4.)c=mix(c,vec3(1.),.35);o=vec4(lit(c,N,eye-P,s==1.?.12:.22),1);}", STATE = "s=id<0.?-1.:floor(texelFetch(st,ivec2(int(id)%1024,int(id)/1024),0).r*255.+.5);";
+    solid = make("layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec3 c;layout(location=3)in float id;uniform mat4 M;uniform sampler2D st;out vec3 N,C,P;flat out float s;void main(){gl_Position=M*vec4(p,1);N=n;C=c;P=p;" + STATE + "}", SHOW);
+    real = make("layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec3 c;uniform mat4 M,T;uniform float id;uniform sampler2D st;out vec3 N,C,P;flat out float s;void main(){vec4 q=T*vec4(p,1);gl_Position=M*q;N=transpose(inverse(mat3(T)))*n;C=c;P=q.xyz;" + STATE + "}", SHOW);
     face = make("layout(location=0)in vec3 p;layout(location=1)in vec2 t;uniform mat4 M;out vec2 T;out vec3 P;void main(){gl_Position=M*vec4(p,1);T=t;P=p;}", "in vec2 T;in vec3 P;uniform sampler2D tx;uniform vec3 eye;uniform float dim;out vec4 o;" + LIGHT + "void main(){vec4 c=texture(tx,T);if(c.a<.5)discard;vec3 k=c.rgb/c.a;if(dim>0.)k=mix(k,vec3(.08,.12,.1),.5);o=vec4(lit(k,vec3(0,0,1),eye-P,.06),1);}");
     line = make("layout(location=0)in vec3 p;uniform mat4 M;void main(){gl_Position=M*vec4(p,1);}", "out vec4 o;void main(){o=vec4(1.,.9,0.,1);}");
   };
   let B = null, half = 0.8, mid = [0, 0], size = [10, 10], bodies = [], meshes = {}, whole = true, marks = null, hover = -1, paths = null, moving = 0, top = 5;
+  const shapes3d = new Map(); let placed = [], late = 0;   // models by name, and {i, m, T} for each one on the board
   const cam = { yaw: 0, pitch: 1, dist: 100, at: [0, 0, 0] }, FOV = 0.5, home = { yaw: -0.45, pitch: 0.85 };
   const flat = (x, y, z) => [x - mid[0], mid[1] - y, z];
 
   /* ---------- shapes to triangles ---------- */
   function build() {
     const V = [], push = (q, n, c, id) => { for (const k of q) V.push(...k, ...n, (c >> 16) / 255, (c >> 8 & 255) / 255, (c & 255) / 255, id); }, quad = (p, q, r, s, n, c, id) => push([p, q, r, p, r, s], n, c, id);
-    const at = B.parts.map(() => []); for (const p of B.pads) at[p.c].push(p); bodies = [];
+    const at = B.parts.map(() => []); for (const p of B.pads) at[p.c].push(p); bodies = []; const own = place();
     B.parts.forEach((p, i) => {
       const c = Math.cos(p.a * Math.PI / 180), s = Math.sin(p.a * Math.PI / 180), pads = at[i].map(q => { const x = q.x - p.x, y = q.y - p.y, r = (q.a - p.a) * Math.PI / 180, k = Math.abs(Math.cos(r)), l = Math.abs(Math.sin(r)); return { n: q.n, bare: q.bare, drill: q.drill, u: x * c - y * s, v: x * s + y * c, hu: (q.w * k + q.h * l) / 2, hv: (q.w * l + q.h * k) / 2 }; });
-      const shapes = partBody(p, pads); if (!shapes.length) return; const up = p.back ? -1 : 1, W = (u, v, z) => flat(p.x + u * c + v * s, p.y - u * s + v * c, up * (half + 0.02 + z)), D = (u, v, z) => [u * c + v * s, u * s - v * c, up * z]; let lim = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
+      const shapes = own.has(i) ? [] : partBody(p, pads), body = own.get(i); if (!shapes.length && !body) return; const up = p.back ? -1 : 1, W = (u, v, z) => flat(p.x + u * c + v * s, p.y - u * s + v * c, up * (half + 0.02 + z)), D = (u, v, z) => [u * c + v * s, u * s - v * c, up * z]; let lim = body || [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
       const grow = (u0, v0, z0, u1, v1, z1) => { if (z1 < 0.2) return; lim = [Math.min(lim[0], u0), Math.min(lim[1], v0), 0, Math.max(lim[3], u1), Math.max(lim[4], v1), Math.max(lim[5], z1)]; };
       for (const o of shapes) if (o.box) {
         const [u0, v0, z0, u1, v1, z1] = o.box, k = o.in, zb = z1 - k; grow(...o.box); const side = (ua, va, ub, vb, n) => quad(W(ua, va, z0), W(ub, vb, z0), W(ub, vb, zb), W(ua, va, zb), D(...n), o.c, i); side(u0, v0, u1, v0, [0, -1, 0]); side(u1, v0, u1, v1, [1, 0, 0]); side(u1, v1, u0, v1, [0, 1, 0]); side(u0, v1, u0, v0, [-1, 0, 0]);
@@ -92,6 +94,18 @@ function solidBoard(canvas, on) {
     const wall = (l, c) => { for (let i = 0, n = l.length; i < n; i += 2) { const a = l[i], b = l[i + 1], x = l[(i + 2) % n], y = l[(i + 3) % n], k = Math.hypot(x - a, y - b) || 1; quad(flat(a, b, -half), flat(x, y, -half), flat(x, y, half), flat(a, b, half), [(y - b) / k, (x - a) / k, 0], c, -1); } };
     for (const l of B.outline) wall(l, 0xa9a066); for (const p of B.pads) if (p.bare && p.drill) wall(Array.from({ length: 24 }, (_, k) => [p.x + Math.cos(k / 12 * Math.PI) * p.drill[0] / 2, p.y + Math.sin(k / 12 * Math.PI) * p.drill[0] / 2]).flat(), 0xa9a066);
     return new Float32Array(V);
+  }
+  const times = (A, B) => { const C = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) C[c * 4 + r] += A[k * 4 + r] * B[c * 4 + k]; return C; }, rows = (...m) => Float32Array.from({ length: 16 }, (_, i) => m[i % 4 * 4 + (i >> 2)]);
+  /* Where every loaded model stands. Returns the room each part takes, in its own axes: u to the right, v down, z away from the board. */
+  function place() {
+    placed = []; const own = new Map(); B.parts.forEach((p, i) => {
+      if (p.dnp) return; for (const o of p.models || []) {
+        const m = shapes3d.get(o.path); if (!m) continue; const k = m.ext === ".step" && /\.wrl$/i.test(o.path) && Math.abs(o.scale[0] - 0.3937) < 0.001 ? [1, 1, 1] : o.scale, spin = (axis, deg) => { const a = -deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return axis === 0 ? rows(1, 0, 0, 0, 0, c, -s, 0, 0, s, c, 0, 0, 0, 0, 1) : axis === 1 ? rows(c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, 0, 0, 0, 1) : rows(c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1); };
+        const L = [rows(1, 0, 0, o.at[0], 0, 1, 0, o.at[1], 0, 0, 1, o.at[2], 0, 0, 0, 1), spin(2, o.turn[2]), spin(1, o.turn[1]), spin(0, o.turn[0]), rows(k[0], 0, 0, 0, 0, k[1], 0, 0, 0, 0, k[2], 0, 0, 0, 0, 1)].reduce(times), a = p.a * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), w = p.back ? -1 : 1, at = flat(p.x, p.y, w * (half + 0.02));
+        placed.push({ i, m, T: times(rows(c, -s * w, 0, at[0], s, c * w, 0, at[1], 0, 0, w, at[2], 0, 0, 0, 1), L) });
+        const lim = own.get(i) || [1e9, 1e9, 0, -1e9, -1e9, 0.2]; for (let q = 0; q < 8; q++) { const v = [0, 1, 2].map(j => m.box[j + (q >> j & 1) * 3]), r = [0, 1, 2].map(j => L[j] * v[0] + L[4 + j] * v[1] + L[8 + j] * v[2] + L[12 + j]), V = -r[1] * w; lim[0] = Math.min(lim[0], r[0]); lim[1] = Math.min(lim[1], V); lim[3] = Math.max(lim[3], r[0]); lim[4] = Math.max(lim[4], V); lim[5] = Math.max(lim[5], r[2]); } own.set(i, lim);
+      }
+    }); return own;
   }
   /* One side of the bare board as a picture: solder mask, copper, pads and names. Outside the edge it is clear. */
   function skin(back) {
@@ -113,6 +127,10 @@ function solidBoard(canvas, on) {
     const n = Math.ceil(B.parts.length / 1024) || 1, d = new Uint8Array(1024 * n); if (marks) { for (const i of marks.help || []) d[i] = 2; for (const i of marks.parts || []) d[i] = 1; } if (hover >= 0 && !d[hover]) d[hover] = 4;
     gl.bindTexture(gl.TEXTURE_2D, meshes.st); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1024, n, 0, gl.RED, gl.UNSIGNED_BYTE, d); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); draw();
   }
+  function toCard(m) {                                     // a model's triangles, once however many parts share it
+    const a = gl.createVertexArray(), b = []; gl.bindVertexArray(a); [[m.pos, gl.FLOAT, false], [m.nor, gl.FLOAT, false], [m.col, gl.UNSIGNED_BYTE, true]].forEach(([d, t, n], i) => { const q = gl.createBuffer(); b.push(q); gl.bindBuffer(gl.ARRAY_BUFFER, q); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, t, n, 0, 0); }); const q = gl.createBuffer(); b.push(q); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, q); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW); gl.bindVertexArray(null); m.card = { a, b, n: m.idx.length };
+  }
+  const again = () => { clearTimeout(late); late = setTimeout(() => { if (!B) return; drop(meshes.solid); meshes.solid = mesh(build(), [3, 3, 3, 1]); draw(); on.drawn(); }, 200); };      // models arrive one by one, so the plain bodies are rebuilt a little later
   function wires(nets) {
     drop(meshes.wire); meshes.wire = null; const on = new Set(nets || []), V = []; if (!on.size) return; const last = B.layers.length - 1;
     for (const [l, a, b, c, d, w, n] of B.segs) { if (!on.has(n) || l && l !== last) continue; const z = (l ? -1 : 1) * (half + 0.035), k = Math.hypot(c - a, d - b) || 1, r = w / 2 + 0.06, x = (c - a) / k * r, y = (d - b) / k * r, P = [[a - x + y, b - y - x], [c + x + y, d + y - x], [c + x - y, d + y + x], [a - x - y, b - y + x]].map(q => flat(q[0], q[1], z)); for (const i of [0, 1, 2, 0, 2, 3]) V.push(...P[i]); }
@@ -131,7 +149,8 @@ function solidBoard(canvas, on) {
   function render() {
     if (!B || gl.isContextLost() || !canvas.clientWidth) return; const R = devicePixelRatio || 1, w = Math.round(canvas.clientWidth * R), h = Math.round(canvas.clientHeight * R); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h); gl.clearColor(0.105, 0.108, 0.106, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); const b = basis(), M = matrix(b), dim = marks ? 1 : 0, set = p => { gl.useProgram(p); gl.uniformMatrix4fv(gl.getUniformLocation(p, "M"), false, M); gl.uniform3fv(gl.getUniformLocation(p, "eye"), b.eye); gl.uniform1f(gl.getUniformLocation(p, "dim"), dim); }, show = m => { gl.bindVertexArray(m.a); gl.drawArrays(gl.TRIANGLES, 0, m.n); };
-    set(face); for (const [m, t] of [[meshes.front, 0], [meshes.back, 1]]) { gl.bindTexture(gl.TEXTURE_2D, meshes.skins[t]); show(m); } if (meshes.wire) { gl.useProgram(line); gl.uniformMatrix4fv(gl.getUniformLocation(line, "M"), false, M); show(meshes.wire); } set(solid); gl.bindTexture(gl.TEXTURE_2D, meshes.st); show(meshes.solid); on.drawn();
+    set(face); for (const [m, t] of [[meshes.front, 0], [meshes.back, 1]]) { gl.bindTexture(gl.TEXTURE_2D, meshes.skins[t]); show(m); } if (meshes.wire) { gl.useProgram(line); gl.uniformMatrix4fv(gl.getUniformLocation(line, "M"), false, M); show(meshes.wire); } set(solid); gl.bindTexture(gl.TEXTURE_2D, meshes.st); show(meshes.solid);
+    if (placed.length) { set(real); const T = gl.getUniformLocation(real, "T"), id = gl.getUniformLocation(real, "id"); let was = null; for (const q of placed) { if (!q.m.card) toCard(q.m); if (was !== q.m) { was = q.m; gl.bindVertexArray(q.m.card.a); } gl.uniformMatrix4fv(T, false, q.T); gl.uniform1f(id, q.i); gl.drawElements(gl.TRIANGLES, q.m.card.n, gl.UNSIGNED_INT, 0); } } gl.bindVertexArray(null); on.drawn();
   }
   function fly(to, ms = 380) {
     const from = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, at: cam.at.slice() }, t0 = performance.now(), id = ++moving; if (to.yaw !== undefined) { const d = to.yaw - from.yaw; to.yaw = from.yaw + Math.atan2(Math.sin(d), Math.cos(d)); } if (matchMedia("(prefers-reduced-motion: reduce)").matches) ms = 1;
@@ -166,12 +185,14 @@ function solidBoard(canvas, on) {
   canvas.addEventListener("pointerleave", () => { if (hover >= 0) { hover = -1; if (B) paint(); } on.hover(-1, [0, 0]); }); canvas.addEventListener("contextmenu", e => e.preventDefault());
   canvas.addEventListener("wheel", e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY); }, { passive: false });
   canvas.addEventListener("keydown", e => { const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (m) { moving++; if (e.shiftKey) pan(-m[0] * 40, -m[1] * 40); else turn(m[0] * 0.12, m[1] * 0.12); } else if (e.key === "+" || e.key === "=") zoom(1.3); else if (e.key === "-") zoom(1 / 1.3); else return; e.preventDefault(); });
-  canvas.addEventListener("webglcontextlost", e => e.preventDefault()); canvas.addEventListener("webglcontextrestored", () => { programs(); meshes = {}; if (B) { upload(); wires(marks && marks.nets); } });
+  canvas.addEventListener("webglcontextlost", e => e.preventDefault()); canvas.addEventListener("webglcontextrestored", () => { programs(); meshes = {}; for (const m of shapes3d.values()) m.card = null; if (B) { upload(); wires(marks && marks.nets); } });
   new ResizeObserver(() => { if (B && whole && canvas.clientWidth) { moving++; cam.dist = reach(); } draw(); }).observe(canvas); programs();
 
   return {
     ok: true, draw, zoom, pick, screen, turn, pan,
-    load(board, box, p) { B = board; paths = p; half = (B.copper.reduce((a, v) => a + v, 0) + B.gap.reduce((a, v) => a + v, 0)) / 2 || 0.8; mid = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]; size = [box[2] - box[0], box[3] - box[1]]; marks = null; hover = -1; upload(); Object.assign(cam, home, { at: [0, 0, 0] }); cam.dist = reach(); whole = true; draw(); },
+    /* The 3D model of all parts that name it, as soon as it is there. */
+    model(name, m, ext) { shapes3d.set(name, { ...m, ext }); again(); },
+    load(board, box, p) { for (const m of shapes3d.values()) if (m.card) { gl.deleteVertexArray(m.card.a); for (const b of m.card.b) gl.deleteBuffer(b); } shapes3d.clear(); placed = []; B = board; paths = p; half = (B.copper.reduce((a, v) => a + v, 0) + B.gap.reduce((a, v) => a + v, 0)) / 2 || 0.8; mid = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]; size = [box[2] - box[0], box[3] - box[1]]; marks = null; hover = -1; upload(); Object.assign(cam, home, { at: [0, 0, 0] }); cam.dist = reach(); whole = true; draw(); },
     mark(m) { marks = m; wires(m && m.nets); paint(); },
     look(way) { const to = way === "top" ? { yaw: 0, pitch: Math.PI / 2 } : way === "bottom" ? { yaw: Math.PI, pitch: -Math.PI / 2 } : { ...home }, was = { ...cam }; Object.assign(cam, to); const dist = reach(); Object.assign(cam, was); whole = true; fly({ ...to, dist, at: [0, 0, 0] }); },
     /* Turns the board over or moves it only when the parts can't be seen as it stands. */

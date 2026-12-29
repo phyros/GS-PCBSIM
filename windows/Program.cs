@@ -116,6 +116,7 @@ sealed class Window : Form
             if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var to) && to.Host == Address) return;
             e.Cancel = true;
         };
+        await web.AddScriptToExecuteOnDocumentCreatedAsync("window.kicadModels = " + new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(KiCad.Serve(web)) + ";");
         web.Navigate($"https://{Address}/index.html");
         if (await Updater.Run() is { } update && !IsDisposed) Tell(update);
     }

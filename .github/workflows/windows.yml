@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
-      - run: node test/check.js && node test/outline.js && node test/auto.js && node test/diagram.js && node test/language.js
+      - run: node test/check.js && node test/outline.js && node test/auto.js && node test/diagram.js && node test/models.js && node test/language.js
       - run: dotnet build windows/GS-PCBSIM.csproj -c Release -o build
       - run: pip install playwright pillow
       - name: Test the .exe on its own, without the files next to it

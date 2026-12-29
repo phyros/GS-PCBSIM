@@ -1,9 +1,9 @@
 "use strict";
 /* The board in 3D beside its block diagram. A click in one marks the same part in the other.
-   bothViews(on) → {open(board, box, paths), plan(survey, tree, supplies), show(state)}; on.change() is called when the split changes. */
+   bothViews(on) → {open(board, box, paths, project), plan(survey, tree, supplies), show(state)}; on.change() is called when the split changes. */
 function bothViews(on) {
   const $ = i => document.getElementById(i), esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt() + ";"), root = $("both"), svg = $("dia"), about = $("about"), NS = "http://www.w3.org/2000/svg";
-  let ways = [], B = null, box = null, paths = null, loaded = null, D = null, P = null, pick = null, S = { split: "row", ratio: 0.5 }, cam = { x: 0, y: 0, k: 1 }, fitted = false, solid = null, print = "";
+  let models = null, project = "", ways = [], B = null, box = null, paths = null, loaded = null, D = null, P = null, pick = null, S = { split: "row", ratio: 0.5 }, cam = { x: 0, y: 0, k: 1 }, fitted = false, solid = null, print = "";
   const ref = i => B.parts[i].ref, refs = l => shortList(l.map(ref)), volt = v => +v.toFixed(2) + " V", RAIL = ["var(--r0)", "var(--r1)", "var(--r2)", "var(--r3)", "var(--r4)", "var(--r5)"];
   const railName = n => { const r = D.rails.get(n), v = r && !r.unknown ? r.volts : voltsInName(B.nets[n]); return v === null || v === undefined || /^-/.test(last(B.nets[n])) ? last(cleanNet(B.nets[n])) : volt(v); };
   const colour = n => { const i = [...D.rails.keys()].indexOf(n); return i < 0 ? "var(--soft)" : RAIL[i % RAIL.length]; };
@@ -107,6 +107,16 @@ function bothViews(on) {
   }
   for (const w of ["top", "bottom", "angle"]) $("s-" + w).onclick = () => solid && solid.look(w); $("s-in").onclick = () => solid && solid.zoom(1.35); $("s-out").onclick = () => solid && solid.zoom(1 / 1.35);
 
+  /* ---------- 3D models ---------- */
+  const say3d = s => {
+    const n = B.parts.filter(p => !p.dnp && (p.models || []).length).length, gone = new Set(s.missing), with3d = B.parts.filter(p => !p.dnp && (p.models || []).some(m => !gone.has(m.path))).length; $("m-net").hidden = $("m-net-say").hidden = Models.inClaude; $("m-online").checked = Models.allowed();
+    $("m-box").querySelector("summary").textContent = s.busy ? tr`3D models, ${s.done} of ${s.all}` : tr`3D models`;
+    $("m-say").textContent = !B.hasModels && !n ? tr`This project was saved before the app could read 3D models. Add it again to see them.` : !n ? tr`This board names no 3D models, so its parts are plain shapes.` : s.busy ? s.now ? tr`Getting ${s.now}` : tr`Looking for the models` : with3d === n ? tr`All ${n} parts that name a 3D model show it.` : tr`${with3d} of ${n} parts have their real model. The others are plain shapes.`;
+    const l = s.busy ? [] : [...new Set(s.missing.map(p => p.replace(/\\/g, "/").split("/").pop()))].sort(byRef); $("m-missing").innerHTML = l.length ? `<p>${Models.offline() ? tr`KiCad's library could not be reached. Try again when there is internet.` : ""} ${tr`Not found:`} ${l.slice(0, 40).map(esc).join(", ")}${l.length > 40 ? "…" : ""}</p>` : "";
+  };
+  function getModels() { if (models) models.stop(); models = null; if (!solid || !B) return; const b = B; models = Models.load(b, project, (name, mesh, ext) => { if (B === b && solid) solid.model(name, mesh, ext); }, s => { if (B === b) say3d(s); }); }
+  $("m-online").onchange = e => { Models.allow(e.target.checked); getModels(); }; $("m-dir").onchange = e => { const n = Models.choose([...e.target.files]); e.target.value = ""; if (n) getModels(); else $("m-say").textContent = tr`There are no KiCad models in that folder. Choose the one called 3dmodels.`; };
+
   /* ---------- split ---------- */
   const col = () => S.split === "col" || innerWidth <= 700, lay = () => { root.classList.toggle("stacked", col()); root.style.setProperty("--part", (S.ratio * 100).toFixed(2) + "%"); $("b-row").setAttribute("aria-pressed", S.split !== "col"); $("b-col").setAttribute("aria-pressed", S.split === "col"); const s = $("split"); s.setAttribute("aria-orientation", col() ? "horizontal" : "vertical"); s.setAttribute("aria-valuenow", Math.round(S.ratio * 100)); };
   const share = v => { S.ratio = Math.max(0.15, Math.min(0.85, v)); lay(); on.change(S); };
@@ -117,9 +127,9 @@ function bothViews(on) {
 
   return {
     /* A new board. The 3D is built when the view is first shown. */
-    open(b, x, p) { B = b; box = x; paths = p; loaded = null; pick = null; D = P = null; print = ""; svg.innerHTML = ""; about.innerHTML = ""; },
+    open(b, x, p, id) { if (models) models.stop(); models = null; project = id; B = b; box = x; paths = p; loaded = null; pick = null; D = P = null; print = ""; svg.innerHTML = ""; about.innerHTML = ""; },
     /* The diagram, again after a change of supplies. */
-    plan(survey, tree, supplies) { const key = JSON.stringify([supplies, tree.rails.map(r => [r.net, r.volts, r.up]), language()]); if (key === print) return; const was = pick && pick.link === undefined ? pick : null, first = !D; print = key; D = diagram(B, survey, tree, supplies); ways = [{}, { pairs: true }, { beside: true }, { beside: true, pairs: true }].map(o => arrange(D, o)); P = ways[0]; pick = null; drawPlan(); tell(); if (first || fitted) fit(); if (was && was.part !== undefined) choosePart(was.part, "solid"); else if (was && solid && loaded === B) solid.mark(null); label(); },
-    show(state) { S = state; lay(); ready(); if (solid && loaded !== B) { loaded = B; solid.load(B, box, paths); if (pick) choose(pick, "solid"); } if (fitted || !cam.done) { fit(); cam.done = true; } if (solid) solid.draw(); },
+    plan(survey, tree, supplies) { const key = JSON.stringify([supplies, tree.rails.map(r => [r.net, r.volts, r.up]), language()]); if (key === print) return; const was = pick && pick.link === undefined ? pick : null, first = !D; print = key; D = diagram(B, survey, tree, supplies); ways = [{}, { pairs: true }, { beside: true }, { beside: true, pairs: true }].map(o => arrange(D, o)); P = ways[0]; pick = null; drawPlan(); tell(); if (first || fitted) fit(); if (models) say3d(models.state); if (was && was.part !== undefined) choosePart(was.part, "solid"); else if (was && solid && loaded === B) solid.mark(null); label(); },
+    show(state) { S = state; lay(); ready(); if (solid && loaded !== B) { loaded = B; solid.load(B, box, paths); getModels(); if (pick) choose(pick, "solid"); } if (fitted || !cam.done) { fit(); cam.done = true; } if (solid) solid.draw(); },
   };
 }

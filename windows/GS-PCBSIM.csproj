@@ -29,6 +29,7 @@
   <!-- The website and the WebView2 files travel inside the .exe. -->
   <ItemGroup>
     <EmbeddedResource Include="../index.html;../app.css;../*.js" Exclude="../example.js" LogicalName="web/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../vendor/*" LogicalName="web/vendor/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/lib/net462/Microsoft.Web.WebView2.Core.dll" LogicalName="lib/Microsoft.Web.WebView2.Core.dll" />
     <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/lib/net462/Microsoft.Web.WebView2.WinForms.dll" LogicalName="lib/Microsoft.Web.WebView2.WinForms.dll" />
     <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/runtimes/win-x64/native/WebView2Loader.dll" LogicalName="native/WebView2Loader.dll" />
