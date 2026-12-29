@@ -646,5 +646,15 @@ const ES = {
   "Regulator": "Regulador",
   "Signals": "Señales",
   "Powered, with no signal to another block": "Alimentados, sin señal con otro bloque",
+  "Linked to KiCad. Read at {0}, and read again each time you save there.": "Enlazada con KiCad. Leída a las {0}; se vuelve a leer cada vez que guardas allí.",
+  "{0} could not be read. Save it in KiCad again.": "No se pudo leer {0}. Guárdalo de nuevo en KiCad.",
+  "KiCad 9 or later was not found on this computer. Start KiCad once and then open this window again.": "No se encontró KiCad 9 o posterior en este equipo. Abre KiCad una vez y vuelve a abrir esta ventana.",
+  "Puts a button in the toolbar of KiCad's PCB editor that opens the current board here. The board is read again each time you save it there.": "Pone un botón en la barra de herramientas del editor de placas de KiCad que abre aquí la placa actual. La placa se vuelve a leer cada vez que la guardas allí.",
+  "The button is in KiCad {0}. If you don't see it in the PCB editor, restart KiCad.": "El botón está en KiCad {0}. Si no lo ves en el editor de placas, reinicia KiCad.",
+  "One step is left in KiCad {0}: open Preferences, choose Plugins, turn on “Enable KiCad API” and restart KiCad.": "Falta un paso en KiCad {0}: abre Preferencias, elige Complementos, marca «Activar API de KiCad» y reinicia KiCad.",
+  "That did not work: {0}": "No funcionó: {0}",
+  "Button in KiCad": "Botón en KiCad",
+  "Add the button to KiCad": "Añadir el botón a KiCad",
+  "Remove the button": "Quitar el botón",
 };
 if (typeof module !== "undefined") { module.exports = { ES, tr, trs, language, setLanguage, LOCALE }; Object.assign(globalThis, module.exports); }

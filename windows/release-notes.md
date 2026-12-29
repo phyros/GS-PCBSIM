@@ -7,6 +7,11 @@ GS-PCBSIM shows how hot a KiCad board gets and how current moves through its cop
 - Shows temperature and current on every copper layer, with the weak spots ranked.
 - Works in English and Spanish, including the PDF review. / Funciona en inglés y español, incluida la revisión en PDF.
 
+**New in 1.6.0**
+
+- A button in KiCad 9 and later: under **Button in KiCad** on the first screen, press **Add the button to KiCad**. It opens the board of the PCB editor here, and the board is read again each time you save it in KiCad. Your loads, modes, block names and groups stay. KiCad needs **Preferences > Plugins > Enable KiCad API** turned on.
+- `GS-PCBSIM.mcpb`, the server for Claude, can now compare operating modes, calculate heat over time, explain how a board works and save its diagram. It doesn't update itself: download the new file and open it with Claude Desktop.
+
 **New in 1.5.0**
 
 - Operating modes: keep several sets of loads for a board, such as normal, idle and worst case, each with its own currents, supplies and air temperature, and compare their results.

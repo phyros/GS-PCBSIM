@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="app.css"></head><body>
-<header id="top" hidden><div><h1 id="name"></h1><p id="sum" role="status"></p></div><div class="acts"><div class="seg" role="group" aria-label="View"><button id="m-heat" aria-pressed="true">Heat and current</button><button id="m-both" aria-pressed="false">3D and diagram</button></div><select class="lang" aria-label="Language / Idioma"><option value="en">English</option><option value="es">Español</option></select><button id="back">All projects</button></div></header>
+<header id="top" hidden><div><h1 id="name"></h1><p id="sum" role="status"></p><p id="live" class="soft" hidden></p></div><div class="acts"><div class="seg" role="group" aria-label="View"><button id="m-heat" aria-pressed="true">Heat and current</button><button id="m-both" aria-pressed="false">3D and diagram</button></div><select class="lang" aria-label="Language / Idioma"><option value="en">English</option><option value="es">Español</option></select><button id="back">All projects</button></div></header>
 <section id="home">
  <select class="lang" aria-label="Language / Idioma"><option value="en">English</option><option value="es">Español</option></select>
  <h1>See where a KiCad board gets hot</h1>
@@ -14,6 +14,7 @@
   <p class="soft">Files are read in this browser and are not uploaded or changed. If your zones are not filled, press B in KiCad and save first.</p>
   <p id="say" role="status"></p><div id="which"></div></div>
  <h2>Projects</h2><div id="saved"></div><p class="soft" id="where"></p>
+ <div id="kicad" hidden><h2>Button in KiCad</h2><p id="k-say"></p><p id="k-api" hidden></p><p class="bad" id="k-err" role="alert"></p><p class="btns"><button id="k-add">Add the button to KiCad</button><button id="k-cut">Remove the button</button></p></div>
 </section>
 <main id="work" hidden>
 <section id="stage" aria-label="Board map">
