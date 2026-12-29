@@ -197,4 +197,12 @@ function arrange(d, { beside = false, pairs = false } = {}) {
   const all = [...at.values()]; return { at, paths, heads, main, w: Math.max(0, ...all.map(p => p.x + p.w)), h: Math.max(0, ...all.map(p => p.y + p.h)) };
 }
 function elbow(x0, y0, x1, y1, end = 22) { if (Math.abs(y0 - y1) < 1) return [[x0, y0], [x1, y1]]; const m = x1 > x0 ? x1 - end : x1 + end; return [[x0, y0], [m, y0], [m, y1], [x1, y1]]; }
-if (typeof module !== "undefined") module.exports = { diagram, edited, loops, carried, taken, ampText, wattText, arrange, shortList, ROLES, PLUGS, NAMES };
+/* The words of a diagram: a list of parts, a rail, the signals of a link and the value of a part. */
+function words(d, b) {
+  return {
+    refs: l => shortList(l.map(i => b.parts[i].ref)), value: i => b.parts[i].val,
+    rail: n => { const r = d.rails.get(n), v = r && !r.unknown ? r.volts : voltsInName(b.nets[n]); return v === null || v === undefined || /^-/.test(last(b.nets[n])) ? last(cleanNet(b.nets[n])) : +v.toFixed(2) + " V"; },
+    signals: l => { const n = l.rest.length; return [...l.buses, ...(n ? [n > 1 || l.buses.length ? n === 1 ? tr`1 signal` : tr`${n} signals` : l.rest[0].name] : [])].join(" + "); },
+  };
+}
+if (typeof module !== "undefined") module.exports = { words, diagram, edited, loops, carried, taken, ampText, wattText, arrange, shortList, ROLES, PLUGS, NAMES };

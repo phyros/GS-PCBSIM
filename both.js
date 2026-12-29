@@ -6,14 +6,14 @@ function bothViews(on) {
   const $ = i => document.getElementById(i), esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt() + ";"), root = $("both"), svg = $("dia"), about = $("about"), NS = "http://www.w3.org/2000/svg";
   let models = null, project = "", ways = [], B = null, box = null, paths = null, loaded = null, D = null, P = null, pick = null, S = { split: "row", ratio: 0.5 }, raw = null, nets = {}, amounts = "", edits = { names: {}, groups: [] }, making = null, cam = { x: 0, y: 0, k: 1 }, fitted = false, solid = null, print = "";
   const ref = i => B.parts[i].ref, refs = l => shortList(l.map(ref)), volt = v => +v.toFixed(2) + " V", RAIL = ["var(--r0)", "var(--r1)", "var(--r2)", "var(--r3)", "var(--r4)", "var(--r5)"];
-  const railName = n => { const r = D.rails.get(n), v = r && !r.unknown ? r.volts : voltsInName(B.nets[n]); return v === null || v === undefined || /^-/.test(last(B.nets[n])) ? last(cleanNet(B.nets[n])) : volt(v); };
+  const railName = n => words(D, B).rail(n);
   const job = x => x.title || trs(x.role), figure = (x, n, sign = 1) => { const a = sign * taken(B, x, n, nets), v = D.rails.get(n); return a > 5e-4 ? ` (${ampText(a)}${v && !v.unknown ? ", " + wattText(a * v.volts) : ""})` : ""; };
   const colour = n => { const i = [...D.rails.keys()].indexOf(n); return i < 0 ? "var(--soft)" : RAIL[i % RAIL.length]; };
 
   /* ---------- diagram ---------- */
   const cut = (t, n) => t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t, wrap = (t, n) => { const out = [""]; for (const w of t.split(" ")) { const l = out[out.length - 1]; if (l && (l + " " + w).length > n) out.push(w); else out[out.length - 1] = l ? l + " " + w : w; } return out.length > 2 ? [out[0], cut(out.slice(1).join(" "), n)] : out.map(l => cut(l, n)); };
   const ruler = document.createElement("canvas").getContext("2d"), wide = (t, size, bold) => { ruler.font = `${bold ? 600 : 400} ${size}px "Hanken Grotesk",system-ui,sans-serif`; return ruler.measureText(t).width; }, trim = (t, size, room, bold) => { if (wide(t, size, bold) <= room) return t; while (t.length > 1 && wide(t + "…", size, bold) > room) t = t.slice(0, -1); return t.trimEnd() + "…"; };
-  const signals = l => { const n = l.rest.length; return [...l.buses, ...(n ? [n > 1 || l.buses.length ? n === 1 ? tr`1 signal` : tr`${n} signals` : l.rest[0].name] : [])].join(" + "); };
+  const signals = l => words(D, B).signals(l);
   function drawPlan() {
     if (!D) return; const o = [], line = p => "M" + p.map(q => q.map(v => v.toFixed(1)).join(" ")).join("L");
     for (const h of P.heads) o.push(`<text class="head" x="${h.x}" y="${h.y + 18}">${esc(trs(h.text))}</text>`);
@@ -104,7 +104,7 @@ function bothViews(on) {
   about.addEventListener("submit", e => { e.preventDefault(); if (e.target.id === "a-group") makeGroup(); else rename(e.target.dataset.key, e.target.querySelector("input").value); });
   /* ---------- files ---------- */
   async function file(ending) {
-    const { name, mode } = on.about(), when = new Date().toLocaleDateString(LOCALE[language()], { day: "numeric", month: "long", year: "numeric" }), page = sheet(D, P, { title: tr`How ${name} works`, note: tr`Made from the KiCad board on ${when}. Currents are estimates.` + (mode ? " " + tr`Operating mode: ${mode}.` : ""), say: { refs, rail: railName, signals, value: i => B.parts[i].val } });
+    const { name, mode } = on.about(), when = new Date().toLocaleDateString(LOCALE[language()], { day: "numeric", month: "long", year: "numeric" }), page = sheet(D, P, { title: tr`How ${name} works`, note: tr`Made from the KiCad board on ${when}. Currents are estimates.` + (mode ? " " + tr`Operating mode: ${mode}.` : ""), say: words(D, B) });
     $("d-save").open = false; $("d-err").textContent = ""; try { await on.save(ending, ending === "pdf" ? new Blob([sheetPdf(page, language())], { type: "application/pdf" }) : new Blob([sheetSvg(page)], { type: "image/svg+xml" })); } catch (e) { console.error(e); $("d-err").textContent = tr`The file was not saved. Try again.`; }
   }
   $("d-pdf").onclick = () => file("pdf"); $("d-svg").onclick = () => file("svg");

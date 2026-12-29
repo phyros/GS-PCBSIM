@@ -19,7 +19,16 @@ const SETTINGS = {
   ambient: number("Temperature of the air around the board in °C. Default 25. Inside a closed box it is warmer than the room.", -40, 125),
   upright: { type: "boolean", description: "The board stands upright instead of lying flat. Default false." },
   stackup: { type: "string", enum: ["file", "jlcpcb"], description: "Copper and layer thickness: from the KiCad file, or the JLCPCB standard for 4 layers. Default: the file, or jlcpcb when a 4-layer file states none." },
+  operating_mode: { type: "string", enum: ["normal", "idle", "worst_case"], description: "How hard the board works: normal is the typical or given currents, idle is chips at 10 % with relays and lamps off, worst_case is chips at 130 %. These percentages are starting guesses. Default normal." },
+  chip_current_percent: number("Current of all chips in percent of their typical or given current, in place of the operating mode's figure.", 0, 500),
+  relays_on: { type: "boolean", description: "Whether relay coils are powered, in place of the operating mode's figure." }, lamps_on: { type: "boolean", description: "Whether lamps and LEDs are lit, in place of the operating mode's figure." },
   language: { type: "string", enum: ["en", "es"], description: "Language of the findings and the PDF. Default en." },
+};
+const { supplies: SUP, part_currents: CUR, part_heat: HOT, pin_currents: PIN, ambient: AIR, operating_mode: MODE, chip_current_percent: CHIPS, relays_on: RELAYS, lamps_on: LAMPS } = SETTINGS;
+const MODES = { ...list("Operating modes to use. Each starts from the other settings of this call. Its supplies replace theirs, and its part_currents, part_heat and pin_currents are added to theirs.", { name: { ...text("Name of the mode, such as Motor running"), maxLength: 60 }, operating_mode: MODE, chip_current_percent: CHIPS, relays_on: RELAYS, lamps_on: LAMPS, supplies: SUP, part_currents: CUR, part_heat: HOT, pin_currents: PIN, ambient: AIR }, ["name"]), maxItems: 8 };
+const EDITS = {
+  block_names: list("Better names for blocks, such as Motor driver for U5.", { part: text("A part of the block, such as U5"), name: { ...text("Name to show"), maxLength: 60 } }, ["part", "name"]),
+  groups: list("Blocks to join into one.", { name: { ...text("Name of the group, such as Ethernet"), maxLength: 60 }, parts: { type: "array", maxItems: 200, description: "Parts whose blocks are joined, such as U20 and J12", items: text("Such as U20") } }, ["name", "parts"]),
 };
 const schema = (properties, required = ["path"]) => ({ type: "object", properties, required, additionalProperties: false });
 const reads = { readOnlyHint: true, openWorldHint: false };
@@ -50,7 +59,7 @@ function results(m) {
   const seen = new Map(), spots = cur.spots.filter(p => { const k = p.net + p.kind + p.l, n = seen.get(k) || 0; seen.set(k, n + 1); return n < 2; }).slice(0, 15);
   return {
     board: o.name, found: page.countText(review.list) || "no problems with these loads",
-    settings: { ambient_C: s.ambient, board: s.vertical ? "upright" : "flat", stackup: s.stackup, supplies: supplies(s), converter_efficiency_percent: Math.round(s.eff * 100) },
+    settings: { ambient_C: s.ambient, board: s.vertical ? "upright" : "flat", ...working(s), stackup: s.stackup, supplies: supplies(s), converter_efficiency_percent: Math.round(s.eff * 100) },
     heat: { watts: r2(heat.placed), board_average_C: r1(heat.mean), board_hottest_C: r1(heat.max), lost_in_copper_watts: r3(cur.copper) },
     findings: review.list.slice(0, 60).map(f => ({ n: f.n, level: f.level, title: f.title, what: f.what, why: f.why, fix: f.fix, ...(f.net ? { net: f.net } : {}), ...spot(f) })), ...(review.list.length > 60 ? { findings_left_out: review.list.length - 60 } : {}),
     not_certain: review.open,
@@ -59,6 +68,45 @@ function results(m) {
     voltage_lost: [...cur.drops].sort((p, q) => q.drop - p.drop).slice(0, 15).map(d => ({ net: d.net, amps: r3(d.amps), farthest_pin: d.pin, mV: r3(d.drop * 1000) })),
     notes: ["range_C is for cooling 30 % better or worse than calculated.", "Positions are KiCad coordinates in mm.", "These are estimates from typical currents, not measurements, and don't replace a safety check by a qualified engineer."],
   };
+}
+const working = s => ({ chip_current_percent: s.mode.chips, relays: s.mode.relays ? "on" : "off", lamps: s.mode.lamps ? "on" : "off" });
+const ESTIMATE = "These are estimates from typical currents, not measurements, and don't replace a safety check by a qualified engineer.";
+function comparison({ o, modes }) {
+  return {
+    board: o.name, modes: modes.map(({ name, s, heat, rows }) => {
+      const hot = [...rows].sort((p, q) => q.t - p.t)[0], chips = rows.filter(r => r.isChip), one = r => ({ part: r.ref, value: cut(o.b.parts[r.i].val), [r.isChip ? "chip_C" : "board_under_it_C"]: r1(r.t), ...(r.lim ? { usual_limit_C: r.lim } : {}) });
+      return { name, ambient_C: s.ambient, ...working(s), supplies: supplies(s), input: s.tree.totals.map(u => ({ pin: u.pin, amps: r3(u.amps), watts: r3(u.amps * u.volts) })), heat_watts: r2(heat.placed), board_average_C: r1(heat.mean), ...(hot ? { hottest: one(hot) } : {}), chips_past_their_limit: chips.filter(r => r.t > r.lim).map(one), ...(chips.length ? { closest_to_its_limit: one(chips[0]) } : {}), parts_with_air_hotter_than_rated: rows.filter(r => r.lim && !r.isChip && r.t > r.lim).map(r => r.ref) };
+    }),
+    notes: ["Final temperatures, after the board has warmed up. heat_over_time tells how long that takes.", "For the findings, the copper and pictures of one mode, use simulate_board and board_picture with its settings.", ESTIMATE],
+  };
+}
+const min = s => +(s / 60).toPrecision(3);
+function history(l) {
+  const { o, ts, mean, rows, bands, total } = l, first = mean[0], last = mean[mean.length - 1], top = Math.max(...mean), near = (vs, v) => ts[vs.findIndex(x => x > v - 0.3)], chips = rows.filter(r => r.isChip), show = [...rows.filter(r => r.lim), ...rows.filter(r => !r.lim)].slice(0, 15);
+  const at = [...new Set(Array.from({ length: 25 }, (_, i) => ts.reduce((b, t, k) => Math.abs(t - total * i / 24) < Math.abs(ts[b] - total * i / 24) ? k : b, 0)))], moving = Math.abs(last - mean[ts.findIndex(t => t >= total * 0.9)]) > 0.5;
+  return {
+    board: o.name, total_minutes: min(total), steps: bands.map(b => ({ mode: b.mode, from_minute: min(b.from), to_minute: min(b.to) })), modes: [...l.modes].map(([n, m]) => ({ name: n, ambient_C: m.s.ambient, ...(m.s.src.size ? working(m.s) : { power: "off" }) })),
+    board_average: { start_C: r1(first), end_C: r1(last), highest_C: r1(top), highest_at_minute: min(near(mean, top)), ...(bands.length === 1 && last - first > 1 ? moving ? { note: "Still warming up at the end. Try a longer time." } : { minutes_to_90_percent_of_the_rise: min(page.passes(ts, mean, first + 0.9 * (last - first))) } : {}) },
+    chips_past_their_limit: chips.filter(r => r.top > r.lim).map(r => ({ part: r.ref, limit_C: r.lim, passes_it_after_minutes: min(page.passes(ts, r.vs, r.lim)), minutes_above_it_in_all: min(page.above(ts, r.vs, r.lim)) })),
+    parts: show.map(r => ({ part: r.ref, value: cut(o.b.parts[r.i].val), measured: r.isChip ? "chip" : "board under it", highest_C: r1(r.top), highest_at_minute: min(near(r.vs, r.top)), ...(r.lim ? { [r.isChip ? "usual_limit_C" : "highest_air_C"]: r.lim } : {}) })), ...(rows.length > show.length ? { parts_left_out: rows.length - show.length } : {}),
+    series: { minutes: at.map(k => min(ts[k])), board_average_C: at.map(k => r1(mean[k])), ...Object.fromEntries(show.slice(0, 5).map(r => [r.ref + "_C", at.map(k => r1(r.vs[k]))])) },
+    notes: ["The board starts at the air temperature of the first step.", "Times are rougher than temperatures, because the heat stored in each part is taken from the size of a plain body.", ESTIMATE],
+  };
+}
+function plan({ o, d, words, s }) {
+  const { b } = o, name = i => { const x = d.blocks[i]; return x.title || page.trs(x.role); }, net = n => b.nets[n], ref = l => l.map(i => b.parts[i].ref);
+  return {
+    board: o.name, supplies: supplies(s), ...working(s),
+    blocks: d.blocks.map(x => ({ id: x.id, name: name(x.id), half: x.band === "power" ? "power" : "signals", parts: ref(x.parts), values: [...new Set(x.parts.map(i => cut(words.value(i))).filter(Boolean))].slice(0, 6), ...(x.help && x.help.length ? { helped_by: ref(x.help).slice(0, 40) } : {}), powered_from: x.rails.map(net), ...(x.out && x.out.length ? { makes: x.out.map(net) } : {}), ...(x.kind === "control" ? { controller: true } : {}) })),
+    power: d.flows.map(f => ({ from: f.a, to: f.b, net: net(f.net), ...(f.amps ? { mA: r3(f.amps * 1000), ...(f.volts ? { volts: r2(f.volts), watts: r3(f.amps * f.volts) } : {}) } : {}), ...(f.other ? { from_another_supply: true } : {}) })),
+    signals: d.links.map(l => ({ between: [l.a, l.b], carries: words.signals(l), nets: l.nets.slice(0, 24).map(net), ...(l.nets.length > 24 ? { nets_left_out: l.nets.length - 24 } : {}) })),
+    notes: ["from, to and between are block ids.", "Made from part values, pin names and net names, so a chip that is not known is just called Chip. Give it a name with block_names.", "Currents are estimates."],
+  };
+}
+/* The diagram as the page saves it, in the arrangement that is largest on a sheet. */
+function chartFile({ o, d, words }, ending) {
+  const size = p => Math.max(Math.min(786 / p.w, 490 / p.h), Math.min(539 / p.w, 730 / p.h)); let best = null; for (const w of [{}, { pairs: true }, { beside: true }, { beside: true, pairs: true }]) { const p = page.arrange(d, w); if (!best || size(p) > size(best) * 1.04) best = p; }
+  const when = new Date().toLocaleDateString(page.LOCALE[page.language()], { day: "numeric", month: "long", year: "numeric" }), sheet = page.sheet(d, best, { title: tr`How ${o.name} works`, note: tr`Made from the KiCad board on ${when}. Currents are estimates.`, say: words }); return ending === "svg" ? page.sheetSvg(sheet) : page.sheetPdf(sheet, page.language());
 }
 const json = o => ({ content: [{ type: "text", text: JSON.stringify(o) }] });
 function layerOf(b, name, fall) { if (!name) return fall; const n = name.toLowerCase(), i = n === "top" ? 0 : n === "bottom" ? b.layers.length - 1 : b.layers.findIndex(l => l.toLowerCase() === n); if (i < 0) throw new Trouble(`There is no copper layer called ${name}. This board has ${b.layers.join(", ")}.`); return i; }
@@ -75,9 +123,9 @@ function pdf(m) {
   return page.reviewPdf({ name: o.name, when: new Date().toLocaleDateString(page.LOCALE[page.language()], { day: "numeric", month: "long", year: "numeric" }), lines, result: review, pics, hottest, method });
 }
 /* Writes a new file and never replaces one. */
-function save(m, output) {
-  const { o } = m, name = o.name.replace(/[^\w.-]+/g, "_") + tr`-review.pdf`; let at = output ? path.resolve(output) : path.join(o.home, name); if (output && fs.existsSync(at) && fs.statSync(at).isDirectory()) at = path.join(at, name); else if (output && !/\.pdf$/i.test(at)) throw new Trouble("The output must be a folder or a file name that ends in .pdf.");
-  const data = pdf(m); for (let n = 1; n < 1000; n++) { const f = n > 1 ? at.replace(/\.pdf$/i, `-${n}.pdf`) : at; try { fs.writeFileSync(f, data, { flag: "wx" }); return f; } catch (e) { if (e.code !== "EEXIST") throw new Trouble(`I can't write ${f} (${e.code}). Give another place with "output".`); } } throw new Trouble("Too many reviews with that name. Give another name.");
+function save(o, tail, output, make) {
+  const name = o.name.replace(/[^\w.-]+/g, "_") + tail, ending = path.extname(tail); let at = output ? path.resolve(output) : path.join(o.home, name); if (output && fs.existsSync(at) && fs.statSync(at).isDirectory()) at = path.join(at, name); else if (output && path.extname(at).toLowerCase() !== ending) throw new Trouble(`The output must be a folder or a file name that ends in ${ending}.`);
+  const data = make(); for (let n = 1; n < 1000; n++) { const f = n > 1 ? at.slice(0, -ending.length) + `-${n}${ending}` : at; try { fs.writeFileSync(f, data, { flag: "wx" }); return f; } catch (e) { if (e.code !== "EEXIST") throw new Trouble(`I can't write ${f} (${e.code}). Give another place with "output".`); } } throw new Trouble("Too many files with that name. Give another name.");
 }
 
 const TOOLS = [
@@ -92,7 +140,19 @@ const TOOLS = [
     inputSchema: schema({ ...BOARD, show: { type: "string", enum: ["heat", "current"], description: "What to colour. Default heat." }, layer: text("Copper layer such as F.Cu or In1.Cu, or top or bottom. Default: the top for heat, the layer with the narrowest copper for current."), ...SETTINGS }),
     run: async a => { const m = await sim.simulate(a), b = m.o.b, mode = a.show || "heat", layer = layerOf(b, a.layer, mode === "current" && m.cur.spots[0] ? m.cur.spots[0].l : 0), p = draw(m, { mode, layer }); return { content: [{ type: "image", data: png(p).toString("base64"), mimeType: "image/png" }, { type: "text", text: mode === "heat" ? `${m.o.name}, ${b.layers[layer]}: temperature from ${m.s.ambient} °C (dark) to ${p.hi} °C (light), seen from the top. Labels give the warmest parts: the chip itself for regulators and diodes, the board under the others.` : `${m.o.name}, ${b.layers[layer]}: current density from ${JMIN} to ${JMAX} A/mm² on a log scale, seen from the top. Labels give the current as a share of the IPC-2221 guideline for a 10 °C rise.` }] }; } },
   { name: "save_review_pdf", title: "Save the review as a PDF", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, description: "Writes the review of a board as a PDF with pictures, on the computer where this server runs. Use it when the person asks for a report or PDF. Never replaces a file. Give the same settings as for simulate_board.",
-    inputSchema: schema({ ...BOARD, output: text("Folder or .pdf file to write. Default: beside the board."), ...SETTINGS }), run: async a => { const m = await sim.simulate(a); return json({ saved: save(m, a.output), found: page.countText(m.review.list) || "no problems with these loads" }); } },
+    inputSchema: schema({ ...BOARD, output: text("Folder or .pdf file to write. Default: beside the board."), ...SETTINGS }), run: async a => { const m = await sim.simulate(a); return json({ saved: save(m.o, tr`-review.pdf`, a.output, () => pdf(m)), found: page.countText(m.review.list) || "no problems with these loads" }); } },
+  { name: "compare_modes", title: "Compare operating modes", annotations: reads, description: "Calculates the final temperatures of a board in several operating modes, such as normal, idle and worst case, and puts them side by side: watts, board average, hottest part and chips past their limit. Takes seconds a mode, or a minute or more in all for large boards.",
+    inputSchema: schema({ ...BOARD, modes: { ...MODES, description: MODES.description + " Default: Normal, Idle and Worst case." }, ...SETTINGS }), run: async a => { if (a.modes && !a.modes.length) throw new Trouble("Give at least one mode, or leave modes out."); return json(comparison(await sim.compare(a))); } },
+  { name: "heat_over_time", title: "Heat over time", annotations: reads, description: "Runs a board through a series of operating modes and calculates how it warms up and cools down: how long until a chip passes its limit, how long it stays above it, and how long the board takes to settle. Use it for questions such as how long a load may run. Can add the heat map of one moment. Often takes ten seconds or more a step, longer for large boards.",
+    inputSchema: schema({ ...BOARD, steps: { ...list("The series, in order, starting with the board as cold as the air. At most 40 steps with repeats.", { mode: { ...text("normal, idle, worst_case, off (no power), or the name of a mode in modes"), maxLength: 60 }, minutes: number("How long it lasts", 0.1, 10080) }, ["mode", "minutes"]), maxItems: 40 }, repeat: number("How many times to run the series. Default 1.", 1, 40), modes: MODES, picture_at_minute: number("Also draw the heat map near this moment. With the same settings, the finished calculation is reused.", 0, 1e6), layer: text("Copper layer of that picture, such as F.Cu, or top or bottom. Default: the top."), ...SETTINGS }, ["path", "steps"]),
+    run: async a => {
+      if (!a.steps.length) throw new Trouble("Give at least one step."); if (a.repeat && !Number.isInteger(a.repeat)) throw new Trouble("repeat must be a whole number."); const l = await sim.overTime(a), out = json(history(l)); if (a.picture_at_minute === undefined) return out;
+      const m = sim.momentOf(l, a.picture_at_minute * 60), b = l.o.b, layer = layerOf(b, a.layer, 0), p = draw(m, { mode: "heat", layer }); out.content.push({ type: "image", data: png(p).toString("base64"), mimeType: "image/png" }, { type: "text", text: `${l.o.name}, ${b.layers[layer]}, after ${min(m.t)} minutes, mode ${m.mode}: temperature from ${m.s.ambient} °C (dark) to ${p.hi} °C (light), seen from the top. Labels give the warmest parts: the chip itself for regulators and diodes, the board under the others.` }); return out;
+    } },
+  { name: "board_diagram", title: "Explain how a board works", annotations: reads, description: "Reads a block diagram from a KiCad board: how power gets from each supply through each regulator, with currents, and which chips and connectors are joined by I²C, SPI, USB and other signals. Use it to explain how a board works, or before save_diagram.",
+    inputSchema: schema({ ...BOARD, ...EDITS, ...SETTINGS }), run: async a => json(plan(await sim.chart(a))) },
+  { name: "save_diagram", title: "Save the block diagram as PDF or SVG", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, description: "Draws the block diagram of a board and writes it as a PDF or SVG file, on the computer where this server runs. Never replaces a file. Give the same names, groups and settings as for board_diagram.",
+    inputSchema: schema({ ...BOARD, format: { type: "string", enum: ["pdf", "svg"], description: "Default pdf." }, output: text("Folder, or file name with the ending of the format. Default: beside the board."), ...EDITS, ...SETTINGS }), run: async a => { const c = await sim.chart(a), ending = a.format || "pdf"; return json({ saved: save(c.o, tr`-diagram` + "." + ending, a.output, () => chartFile(c, ending)), blocks: c.d.blocks.length }); } },
 ];
 
 /* Checks the arguments against the parts of JSON Schema used above. Returns what is wrong, or nothing. */
