@@ -94,6 +94,26 @@ with sync_playwright() as pw:
     print("3D models:", page.evaluate("document.getElementById('m-say').textContent"))
     assert not page.evaluate("document.getElementById('m-say').textContent").startswith("0 "), page.evaluate("document.getElementById('m-missing').textContent")
     page.screenshot(path=out / "diagram.png")
+    page.click("#d-group")
+    for i in range(2):
+        page.locator("#dia .block:not(.no):not(.on)").first.press("Enter")
+    page.fill("#g-name", "My group")
+    page.click("#a-group .btn.main")
+    page.wait_for_selector("#dia .block.group", timeout=5000)
+    print("blocks grouped, currents shown:", page.locator("#dia .amps").count())
+    browser.new_browser_cdp_session().send("Browser.setDownloadBehavior", {"behavior": "default"})
+    for kind, start in [("svg", b"<?xml"), ("pdf", b"%PDF-")]:
+        before = set(downloads.glob("StickHub-diagram*." + kind))
+        page.click("#d-save summary")
+        page.click("#d-" + kind)
+        new = []
+        for _ in range(40):
+            new = [p for p in set(downloads.glob("StickHub-diagram*." + kind)) - before if p.stat().st_size > 1000]
+            if new:
+                break
+            time.sleep(0.5)
+        assert new and new[0].read_bytes()[:5] == start, "the diagram was not saved as " + kind
+    print("diagram saved as SVG and PDF")
     page.click("#m-heat")
     browser.new_browser_cdp_session().send("Browser.setDownloadBehavior", {"behavior": "default"})      # Playwright redirects downloads; undo that
     before = set(downloads.glob("StickHub-review*.pdf"))

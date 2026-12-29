@@ -11,6 +11,8 @@ GS-PCBSIM shows how hot a KiCad board gets and how current moves through its cop
 
 - Operating modes: keep several sets of loads for a board, such as normal, idle and worst case, each with its own currents, supplies and air temperature, and compare their results.
 - Heat over time: run a series of modes and see how fast the board warms up and cools down, when a chip passes its limit and for how long. Drag along the chart, or press play, to see each moment on the heat map.
+- The diagram shows the current and power on each power line. Give blocks your own names, join several into a group, and save the diagram as a PDF or SVG file.
+- The review also checks USB and Ethernet pairs of unequal length, capacitors too far from their chip, missing or too strong I²C pull-ups, and fast tracks that cross gaps in the plane.
 - Times are estimates, because the heat stored in each part is taken from the size of a plain body.
 
 **New in 1.4.0**

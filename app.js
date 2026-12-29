@@ -4,13 +4,14 @@ const hasExample = typeof gspLoads === "function";        // example.js, board.j
 const $ = i => document.getElementById(i), esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt() + ";");
 const deg = (v, d = 0) => v.toFixed(d) + " °C", amp = a => a < 0.0995 ? (a * 1000).toFixed(0) + " mA" : a.toFixed(2) + " A";
 const START = { ambient: 70, ...(hasExample ? EXAMPLE_TEXT.start : {}), vertical: "0", stack: "jlc" };
-const fresh = () => ({ ...START, view: "heat", layer: 0, net: "", tab: "power", watts: {}, flows: [], loads: "auto", supplies: null, volts: {}, amps: {}, eff: 88, mode: "heat", modes: null, on: "m1", level: { ...FULL }, plan: { steps: [{ mode: "m1", minutes: 60 }], repeat: 1 }, split: innerWidth <= 900 ? "col" : "row", ratio: 0.5 });
+const fresh = () => ({ ...START, view: "heat", layer: 0, net: "", tab: "power", watts: {}, flows: [], loads: "auto", supplies: null, volts: {}, amps: {}, eff: 88, mode: "heat", modes: null, on: "m1", level: { ...FULL }, plan: { steps: [{ mode: "m1", minutes: 60 }], repeat: 1 }, edits: { names: {}, groups: [] }, split: innerWidth <= 900 ? "col" : "row", ratio: 0.5 });
 let line = null, moment = null, chart = null, jobs = 0, lastTime = 0, lastCompare = 0, comparing = false, playing = 0;      // line: the last heat over time, {key, ts, points, frames, done}; moment: the frame on the map
 let S = fresh(), now = null, tree = null;                     // now: the open project, {id, name, when, line, thumb}
 let B = null, box = null, paths = null, heat = null, cur = null, range = null, loads = null, run = 0, img = {}, view = { x: 0, y: 0, k: 1 }, sel = null, ref2i = new Map(), own = false, auto = null, found = null, base = "";
 const worker = new Worker("worker.js"), map = $("map");
 let cx = map.getContext("2d"), shot = null;                 // shot: {w, h, marks} while a picture for the PDF is drawn
-const both = bothViews({ change: s => { S.split = s.split; S.ratio = s.ratio; keepState(); } });
+const both = bothViews({ change: s => { S.split = s.split; S.ratio = s.ratio; keepState(); }, edit: e => { S.edits = e; keepState(); }, save: (ending, data) => saveFile(fileName() + tr`-diagram` + "." + ending, data), about: () => ({ name: now.name, mode: S.modes.length > 1 ? modeName() : "" }) });
+const fileName = () => now.name.replace(/[^\w.-]+/g, "_");
 const wide = () => shot ? shot.w : map.clientWidth, high = () => shot ? shot.h : map.clientHeight;
 
 /* ---------- colours ---------- */
@@ -166,7 +167,7 @@ function fitsReview() { try { const p = reviewed(); return Object.keys(CHIP).eve
 let canReview = false;
 /* The loads as set now, and their texts. */
 function prepare() {
-  own = canReview && S.loads === "review"; const l = loadsOf(S); tree = l.tree; auto = own ? null : tree; loads = l; if (now && now.name === base) power(); both.plan(found, tree, S.supplies);
+  own = canReview && S.loads === "review"; const l = loadsOf(S); tree = l.tree; auto = own ? null : tree; loads = l; if (now && now.name === base) power(); both.plan(found, tree, S.supplies, l.nets, S.edits);
 }
 function loadsOf(S) {
   const tree = build(B, found, { supplies: S.supplies, volts: S.volts, amps: S.amps, looked: S.looked, eff: S.eff / 100, level: Modes.level(S.level) }), p = own ? EXAMPLE_TEXT.loads(S) : { sources: tree.sources, nets: tree.nets }, src = new Map(p.sources.map(s => [s.ref, s]));
@@ -360,7 +361,8 @@ new ResizeObserver(() => { if (chart && S.tab === "time" && $("chart").firstChil
 
 /* ---------- review ---------- */
 let result = null, saver2 = null, making = false, pdfErr = ""; const inClaude = !!(window.claude && claude.use);
-if (inClaude) claude.use("downloads").then(d => { saver2 = d; if (B) reviewTab(); }).catch(() => {});
+if (inClaude) claude.use("downloads").then(d => { saver2 = d; both.canSave(!!d); if (B) reviewTab(); }).catch(() => {}); both.canSave(!inClaude);
+async function saveFile(filename, data) { if (saver2) return saver2.save({ filename, data }); const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 const complete = () => !!(heat && cur && cur.done && range && loads);
 function reviewTab() {
   const P = $("p-review"); if (!complete()) { result = null; P.innerHTML = `<p>${tr`Calculating. The review appears when the current has been followed through every net.`}</p>`; return; }
@@ -368,13 +370,13 @@ function reviewTab() {
   P.innerHTML = `<p><b>${countText(result.list) || tr`No problems were found with these loads.`}</b></p>${S.modes.length > 1 ? `<p>${tr`Operating mode: ${esc(modeName())}.`}</p>` : ""}
   ${!inClaude || saver2 ? `<p><button class="btn main" id="pdf"${making ? " disabled" : ""}>${making ? tr`Making the PDF…` : tr`Download review (PDF)`}</button></p>` : ""}<p class="bad" id="pdf-err" role="alert">${esc(pdfErr)}</p>
   <p class="soft">${tr`Found with fixed rules from the calculated result, with air at ${S.ambient} °C. It does not replace a safety check by a qualified engineer.`}</p>
-  ${result.list.map((f, i) => `<div class="find"><span class="lv ${f.level}">${f.n}. ${trs(LEVELS[f.level])}</span><h3>${esc(f.title)}</h3><p>${esc(f.what)}</p><p>${esc(f.why)}</p><p><b>${tr`What to do:`}</b> ${esc(f.fix)}</p>${place(f) ? `<button data-find="${i}">${tr`Show on the board`}</button>` : ""}</div>`).join("")}
+  ${result.list.map((f, i) => `<div class="find"><span class="lv ${f.level}">${f.n}. ${trs(LEVELS[f.level])}</span><h3>${esc(f.title)}</h3><p>${esc(f.what)}</p><p>${esc(f.why)}</p><p><b>${tr`What to do:`}</b> ${esc(f.fix)}</p>${f.spots ? `<p>${tr`Show on the board:`} ${f.spots.map((q, k) => `<button data-find="${i}" data-spot="${k}">${esc(q.text)}</button>`).join(" ")}</p>` : place(f) ? `<button data-find="${i}">${tr`Show on the board`}</button>` : ""}</div>`).join("")}
   ${result.open.length ? `<h2>${tr`Not certain`}</h2><ul>${result.open.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}`;
 }
 /* Where a finding is: [x, y, layer], or null. */
 function place(f) { if (f.x !== undefined) return [f.x, f.y, f.l]; if (f.part === undefined) return null; const p = B.parts[f.part]; return [...centre(p), p.back ? B.layers.length - 1 : 0]; }
 $("p-review").onclick = e => {
-  if (e.target.id === "pdf") return download(); const b = e.target.closest("[data-find]"); if (!b) return; const f = result.list[b.dataset.find], [x, y, l] = place(f), p = f.part !== undefined && B.parts[f.part]; S.view = f.net ? "current" : "heat"; S.net = ""; go({ x, y, l, r: p ? Math.max(p.box[2] - p.box[0], p.box[3] - p.box[1]) / 2 : 0.6, text: f.n + ". " + (p ? p.ref : f.net || trs(LEVELS[f.level])) }, 14);
+  if (e.target.id === "pdf") return download(); const b = e.target.closest("[data-find]"); if (!b) return; const n = result.list[b.dataset.find], f = b.dataset.spot ? { n: n.n, level: n.level, ...n.spots[b.dataset.spot] } : n, [x, y, l] = place(f), p = f.part !== undefined && B.parts[f.part]; S.view = f.net ? "current" : "heat"; S.net = ""; go({ x, y, l, r: p ? Math.max(p.box[2] - p.box[0], p.box[3] - p.box[1]) / 2 : 0.6, text: f.n + ". " + (p ? p.ref : f.net || f.text || trs(LEVELS[f.level])) }, 14);
 };
 /* The board as a picture, with each finding's number where it is. */
 function photo(mode, layer) {
@@ -392,9 +394,8 @@ async function download() {
     const pics = [{ title: tr`Temperature, ${B.layers[0]}`, note: tr`Dark is ${deg(S.ambient)}, the lightest colour is ${deg(hiT())}. The numbers are the findings below.`, ...photo("heat", 0) }], layers = [...new Set(result.list.filter(f => f.net && place(f)).map(f => place(f)[2]))], first = cur.spots[0] ? cur.spots[0].l : 0;
     for (const l of (layers.length ? layers : cur.spots.length ? [first] : []).slice(0, 3)) pics.push({ title: tr`Current, ${B.layers[l]}`, note: tr`Blue carries little current for its thickness, yellow and red a lot, on a scale from ${JMIN} to ${JMAX} A/mm². Arrows show the direction.`, ...photo("current", l) });
     const inputs = own ? EXAMPLE_TEXT.inputs(S) : tree.totals.map(t => tr`${t.pin} supplies ${amp(t.amps)} at ${t.volts} V.`);
-    const method = [tr`Calculated: how heat and current spread through the tracks, pours, planes and vias of the KiCad board, and cooling by still air and radiation.`, own ? tr`Loads: worked out part by part for this board. Those that rest on an assumption are named in the findings.` : tr`Loads: typical currents by part name, or the figures entered by hand. Switching converters are taken as ${S.eff} % efficient.`, tr`Assumed: the air around the board stays at the set temperature, and via walls are 0.018 mm thick.`, tr`Not checked: signal quality, electromagnetic compatibility, software, and faults such as a short circuit.`, tr`The findings come from fixed rules. No measurement was made, and this review does not replace a safety check by a qualified engineer.`];
-    const data = new Blob([reviewPdf({ name: now.name, when: new Date().toLocaleDateString(LOCALE[language()], { day: "numeric", month: "long", year: "numeric" }), lines: [S.vertical === "1" ? tr`Air around the board: ${S.ambient} °C, board upright. ${heat.placed.toFixed(1)} W of heat, average board temperature ${deg(heat.mean)}.` : tr`Air around the board: ${S.ambient} °C, board flat. ${heat.placed.toFixed(1)} W of heat, average board temperature ${deg(heat.mean)}.`, ...(S.modes.length > 1 ? [tr`Operating mode: ${modeName()}.`] : []), ...inputs], result, pics, hottest, method })], { type: "application/pdf" }), filename = now.name.replace(/[^\w.-]+/g, "_") + tr`-review.pdf`;
-    if (saver2) await saver2.save({ filename, data }); else { const a = document.createElement("a"); a.href = URL.createObjectURL(data); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+    const method = [tr`Calculated: how heat and current spread through the tracks, pours, planes and vias of the KiCad board, and cooling by still air and radiation.`, own ? tr`Loads: worked out part by part for this board. Those that rest on an assumption are named in the findings.` : tr`Loads: typical currents by part name, or the figures entered by hand. Switching converters are taken as ${S.eff} % efficient.`, tr`Assumed: the air around the board stays at the set temperature, and via walls are 0.018 mm thick.`, tr`Checked only from the layout: pair lengths of USB and Ethernet, capacitors near chips, I²C pull-ups, and gaps in the plane under fast tracks.`, tr`Not checked: impedance and other signal quality, electromagnetic compatibility, software, and faults such as a short circuit.`, tr`The findings come from fixed rules. No measurement was made, and this review does not replace a safety check by a qualified engineer.`];
+    const data = new Blob([reviewPdf({ name: now.name, when: new Date().toLocaleDateString(LOCALE[language()], { day: "numeric", month: "long", year: "numeric" }), lines: [S.vertical === "1" ? tr`Air around the board: ${S.ambient} °C, board upright. ${heat.placed.toFixed(1)} W of heat, average board temperature ${deg(heat.mean)}.` : tr`Air around the board: ${S.ambient} °C, board flat. ${heat.placed.toFixed(1)} W of heat, average board temperature ${deg(heat.mean)}.`, ...(S.modes.length > 1 ? [tr`Operating mode: ${modeName()}.`] : []), ...inputs], result, pics, hottest, method })], { type: "application/pdf" }), filename = fileName() + tr`-review.pdf`; await saveFile(filename, data);
   } catch (e) { console.error(e); pdfErr = tr`The PDF was not saved. Press the button to try again.`; }
   making = false; reviewTab();
 }
