@@ -98,6 +98,16 @@ Colour shows how hard the copper works and arrows show the direction. The narrow
 
 ![Current spreading through an inner power plane, with weak spots ranked](docs/current.png)
 
+### Compare operating modes and follow the heat over time
+
+![An hour of work and a pause, with the heat of three parts over time and the moment chosen on the map](docs/heat-over-time.png)
+
+Under **Modes**, keep several sets of loads for one board, such as normal, idle and worst case, and see the watts, the average and the hottest part of each side by side. Each mode has its own currents, supplies and air temperature. Idle starts with chips at 10 % of their usual current and relays and lamps off, worst case with chips at 130 %; change both to suit your board.
+
+**Heat over time** starts with a board as warm as the air and runs a series of modes, such as 30 minutes of normal work and 10 of idle, repeated. It shows how fast the board warms up, when a chip passes its limit and for how long, and any moment of it on the heat map.
+
+The heat stored in copper and board is calculated from their volume. That of each part comes from the size of a plain body, so the times are rougher than the final temperatures.
+
 ### See the board in 3D beside a diagram of how it works
 
 **3D and diagram**, at the top, splits the window: the board in 3D on one side, a block diagram on the other, side by side or stacked. Click a block to light up its parts on the board, click a part on the board to find its block, or click a line to see its tracks.
@@ -133,6 +143,7 @@ A menu at the top right switches the page, the review and the PDF between Englis
 - autoload.js: finds supplies, regulators and loads from pin names, values and net names. Its table of typical currents is general knowledge, so the page shows each as a value to check.
 - engine.js, worker.js: read .kicad_pcb and .kicad_sch, rasterise copper, solve heat and current.
 - diagram.js: finds the blocks of a board, how power reaches them and which signals join them, and gives each a place.
+- modes.js: what an operating mode holds, and the chart of heat over time.
 - models.js: finds and keeps the 3D models. model-worker.js: turns STEP and VRML files into triangles, with the libraries in vendor/. windows/KiCad.cs: finds the KiCad on the computer.
 - solid.js: the board in 3D, with WebGL and no library. both.js: the split view, and what a click in one half does in the other.
 - review.js, pdf.js: turn the result into a list of dangers, problems and points to check with fixed rules, and write it as a PDF.
@@ -145,7 +156,7 @@ A menu at the top right switches the page, the review and the PDF between Englis
 
 ## Tests
 
-Run the tests with `node test/check.js`, `node test/outline.js`, `node test/auto.js`, `node test/diagram.js`, `node test/models.js`, `node test/language.js` and `node test/mcp.js`. There is nothing to install or build.
+Run the tests with `node test/check.js`, `node test/outline.js`, `node test/auto.js`, `node test/diagram.js`, `node test/models.js`, `node test/time.js`, `node test/language.js` and `node test/mcp.js`. There is nothing to install or build.
 
 ## License
 

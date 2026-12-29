@@ -26,14 +26,17 @@
  <div id="zoom"><button id="z-in" aria-label="Zoom in">+</button><button id="z-out" aria-label="Zoom out">−</button><button id="z-fit">Fit</button></div>
  <div id="scale"><span id="lo"></span><i id="ramp"></i><span id="hi"></span></div>
  <output id="tip" hidden></output>
+ <div id="when" hidden><button id="w-play" aria-label="Play">▶</button><input type="range" id="w-at" min="0" step="1" aria-label="Moment to show"><span id="w-text"></span><button id="w-off">Final heat</button></div>
  <div id="note" role="status"></div>
 </section>
 <aside>
- <nav class="tabs" role="tablist"><button role="tab" id="t-power" aria-controls="p-power" aria-selected="true">Power</button><button role="tab" id="t-review" aria-controls="p-review" aria-selected="false">Review</button><button role="tab" id="t-parts" aria-controls="p-parts" aria-selected="false">Parts</button><button role="tab" id="t-weak" aria-controls="p-weak" aria-selected="false">Weak spots</button><button role="tab" id="t-loads" aria-controls="p-loads" aria-selected="false">Conditions</button><button role="tab" id="t-basis" aria-controls="p-basis" aria-selected="false">Basis</button></nav>
+ <div id="pick" hidden><label for="mode">Operating mode</label><select id="mode"></select></div>
+ <nav class="tabs" role="tablist"><button role="tab" id="t-power" aria-controls="p-power" aria-selected="true">Power</button><button role="tab" id="t-review" aria-controls="p-review" aria-selected="false">Review</button><button role="tab" id="t-parts" aria-controls="p-parts" aria-selected="false">Parts</button><button role="tab" id="t-weak" aria-controls="p-weak" aria-selected="false">Weak spots</button><button role="tab" id="t-time" aria-controls="p-time" aria-selected="false">Modes</button><button role="tab" id="t-loads" aria-controls="p-loads" aria-selected="false">Conditions</button><button role="tab" id="t-basis" aria-controls="p-basis" aria-selected="false">Basis</button></nav>
  <div id="p-power" role="tabpanel" aria-labelledby="t-power"></div>
  <div id="p-review" role="tabpanel" aria-labelledby="t-review" hidden></div>
  <div id="p-parts" role="tabpanel" aria-labelledby="t-parts" hidden></div>
  <div id="p-weak" role="tabpanel" aria-labelledby="t-weak" hidden></div>
+ <div id="p-time" role="tabpanel" aria-labelledby="t-time" hidden></div>
  <div id="p-loads" role="tabpanel" aria-labelledby="t-loads" hidden></div>
  <div id="p-basis" role="tabpanel" aria-labelledby="t-basis" hidden></div>
 </aside>
@@ -55,4 +58,4 @@
   <div id="about" role="region" aria-label="About the chosen part" aria-live="polite" tabindex="0"></div>
  </div>
 </section>
-<script src="i18n.js"></script><script src="example.js"></script><script src="autoload.js"></script><script src="project.js"></script><script src="pdf.js"></script><script src="review.js"></script><script src="models.js"></script><script src="diagram.js"></script><script src="solid.js"></script><script src="both.js"></script><script src="app.js"></script></body></html>
+<script src="i18n.js"></script><script src="example.js"></script><script src="autoload.js"></script><script src="project.js"></script><script src="pdf.js"></script><script src="review.js"></script><script src="models.js"></script><script src="diagram.js"></script><script src="solid.js"></script><script src="both.js"></script><script src="modes.js"></script><script src="app.js"></script></body></html>

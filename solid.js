@@ -58,6 +58,10 @@ function partBody(p, pads) {
   return out;
 }
 
+/* The pads of a part in its own axes: u to the right, v down. */
+function nearPads(p, list) { const c = Math.cos(p.a * Math.PI / 180), s = Math.sin(p.a * Math.PI / 180), out = list.map(q => { const x = q.x - p.x, y = q.y - p.y, r = (q.a - p.a) * Math.PI / 180, k = Math.abs(Math.cos(r)), l = Math.abs(Math.sin(r)); return { n: q.n, bare: q.bare, drill: q.drill, u: x * c - y * s, v: x * s + y * c, hu: (q.w * k + q.h * l) / 2, hv: (q.w * l + q.h * k) / 2 }; }); return out; }
+/* Heat each part stores, in J/K, from the size of its plain body. Tall ones such as relays and connectors are partly hollow. */
+function partMass(b) { const at = b.parts.map(() => []); for (const p of b.pads) at[p.c].push(p); return b.parts.map((p, i) => { let m = 0; for (const o of partBody(p, nearPads(p, at[i]))) { const [z0, z1, area] = o.box ? [o.box[2], o.box[5], (o.box[3] - o.box[0]) * (o.box[4] - o.box[1])] : [o.can[3], o.can[4], Math.PI * o.can[2] ** 2]; m += area * (z1 - z0) * 1e-9 * (z1 - z0 > 3.5 ? 1e6 : 2e6); } return m; }); }
 function solidBoard(canvas, on) {
   const gl = canvas.getContext("webgl2", { antialias: true, alpha: false }); if (!gl) return { ok: false };
   const HEAD = "#version 300 es\nprecision highp float;", make = (vs, fs) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, HEAD + s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); } gl.linkProgram(p); return p; };
@@ -80,7 +84,7 @@ function solidBoard(canvas, on) {
     const V = [], push = (q, n, c, id) => { for (const k of q) V.push(...k, ...n, (c >> 16) / 255, (c >> 8 & 255) / 255, (c & 255) / 255, id); }, quad = (p, q, r, s, n, c, id) => push([p, q, r, p, r, s], n, c, id);
     const at = B.parts.map(() => []); for (const p of B.pads) at[p.c].push(p); bodies = []; const own = place();
     B.parts.forEach((p, i) => {
-      const c = Math.cos(p.a * Math.PI / 180), s = Math.sin(p.a * Math.PI / 180), pads = at[i].map(q => { const x = q.x - p.x, y = q.y - p.y, r = (q.a - p.a) * Math.PI / 180, k = Math.abs(Math.cos(r)), l = Math.abs(Math.sin(r)); return { n: q.n, bare: q.bare, drill: q.drill, u: x * c - y * s, v: x * s + y * c, hu: (q.w * k + q.h * l) / 2, hv: (q.w * l + q.h * k) / 2 }; });
+      const c = Math.cos(p.a * Math.PI / 180), s = Math.sin(p.a * Math.PI / 180), pads = nearPads(p, at[i]);;
       const shapes = own.has(i) ? [] : partBody(p, pads), body = own.get(i); if (!shapes.length && !body) return; const up = p.back ? -1 : 1, W = (u, v, z) => flat(p.x + u * c + v * s, p.y - u * s + v * c, up * (half + 0.02 + z)), D = (u, v, z) => [u * c + v * s, u * s - v * c, up * z]; let lim = body || [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
       const grow = (u0, v0, z0, u1, v1, z1) => { if (z1 < 0.2) return; lim = [Math.min(lim[0], u0), Math.min(lim[1], v0), 0, Math.max(lim[3], u1), Math.max(lim[4], v1), Math.max(lim[5], z1)]; };
       for (const o of shapes) if (o.box) {
@@ -199,4 +203,4 @@ function solidBoard(canvas, on) {
     focus(list) { if (!list.length) return; const S = list.map(screen), W = canvas.clientWidth, H = canvas.clientHeight, side = list.filter(i => B.parts[i].back).length * 2 > list.length, to = {}; if ((Math.sin(cam.pitch) < 0) !== side) { to.pitch = -(Math.abs(cam.pitch) < 0.4 ? 0.85 : cam.pitch); if (Math.sign(to.pitch) !== (side ? -1 : 1)) to.pitch = side ? -0.85 : 0.85; } if (S.some(q => q[0] < 20 || q[1] < 60 || q[0] > W - 20 || q[1] > H - 20)) { const c = list.map(i => middle(B.parts[i])), x = c.map(q => q[0]), y = c.map(q => q[1]); whole = false; to.at = flat((Math.min(...x) + Math.max(...x)) / 2, (Math.min(...y) + Math.max(...y)) / 2, 0); const span = Math.max(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)); to.dist = Math.max(cam.dist, Math.min(reach(), span * 2.6 + 20)); } if (Object.keys(to).length) fly(to); },
   };
 }
-if (typeof module !== "undefined") module.exports = { partBody };
+if (typeof module !== "undefined") module.exports = { partBody, partMass };

@@ -7,6 +7,12 @@ GS-PCBSIM shows how hot a KiCad board gets and how current moves through its cop
 - Shows temperature and current on every copper layer, with the weak spots ranked.
 - Works in English and Spanish, including the PDF review. / Funciona en inglés y español, incluida la revisión en PDF.
 
+**New in 1.5.0**
+
+- Operating modes: keep several sets of loads for a board, such as normal, idle and worst case, each with its own currents, supplies and air temperature, and compare their results.
+- Heat over time: run a series of modes and see how fast the board warms up and cools down, when a chip passes its limit and for how long. Drag along the chart, or press play, to see each moment on the heat map.
+- Times are estimates, because the heat stored in each part is taken from the size of a plain body.
+
 **New in 1.4.0**
 
 - A new view, **3D and diagram**, at the top of the window. One half shows the board in 3D, the other a block diagram of how it works, made from the board itself: where power comes in, what each regulator makes, and which chips and connectors are joined by which signals.
