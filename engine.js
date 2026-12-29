@@ -168,11 +168,13 @@ function readBoard(text, name) {
     for (const g of f) if (Array.isArray(g) && /^fp_/.test(g[0]) && (kid(g, "layer") || [])[1] === "Edge.Cuts") { const l = shapeLine(g); if (l) edges.push(l.map(abs)); }
     const bx = box(back ? "B.Fab" : "F.Fab") || box(back ? "B.CrtYd" : "F.CrtYd") ||
       (own.length ? [Math.min(...own.map(p => p[0] - p[2] / 2)), Math.min(...own.map(p => p[1] - p[3] / 2)), Math.max(...own.map(p => p[0] + p[2] / 2)), Math.max(...own.map(p => p[1] + p[3] / 2))] : [-1, -1, 1, 1]);
-    parts.push({ ref: prop("Reference"), val: prop("Value"), fp: String(f[1]).split(":").pop(), x: fx, y: fy, a: fa, back: back ? 1 : 0, box: bx.map(r3), ...((kid(f, "attr") || []).includes("dnp") ? { dnp: 1 } : {}) });
+    const models = kids(f, "model").filter(m => m[1] && !m.includes("hide") && (kid(m, "hide") || [])[1] !== "yes").map(m => { const xyz = (k, d) => nums(kid(kid(m, k) || [], "xyz")) || d, inch = kid(m, "at"); return { path: m[1], at: inch ? xyz("at", [0, 0, 0]).map(v => v * 25.4) : xyz("offset", [0, 0, 0]), scale: xyz("scale", [1, 1, 1]), turn: xyz("rotate", [0, 0, 0]) }; });
+    parts.push({ ref: prop("Reference"), val: prop("Value"), fp: String(f[1]).split(":").pop(), x: fx, y: fy, a: fa, back: back ? 1 : 0, box: bx.map(r3), ...((kid(f, "attr") || []).includes("dnp") ? { dnp: 1 } : {}), ...(models.length ? { models } : {}) });
   }
   const outline = chain(edges).map(l => l.flatMap(p => [r3(p[0]), r3(p[1])]));
   if (!outline.length) throw new Error(tr`The board outline (Edge.Cuts) is missing or not closed, so the board's edge is unknown.`);
-  return { name: name || "board", layers, copper, gap, stackInFile, outline, nets, segs, vias, polys, pads, parts, unfilled: zones - filled };
+  const embedded = {}; for (const x of kids(b, "embedded_files")) for (const f of kids(x, "file")) { const d = kid(f, "data"); if (d && (kid(f, "type") || [])[1] === "model") embedded[kid(f, "name")[1]] = d.slice(1).join("").replace(/\|/g, ""); }
+  return { ...(Object.keys(embedded).length ? { embedded } : {}), hasModels: 1, name: name || "board", layers, copper, gap, stackInFile, outline, nets, segs, vias, polys, pads, parts, unfilled: zones - filled };
 }
 
 /* ---------- 2. Copper raster ---------- */

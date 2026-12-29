@@ -1,0 +1,29 @@
+"use strict";
+/* The block diagram of a small made-up board, and of the example board if it is present: what the parts are, how power runs and what is joined to what. */
+const fs = require("fs"), path = require("path"), at = f => path.join(__dirname, "..", f), A = require("../autoload.js"), D = require("../diagram.js"), { partBody } = require("../solid.js");
+let bad = 0; const is = (what, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) bad++; console.log(ok ? "ok   " : "FAIL ", what, ok ? "" : JSON.stringify(got) + " expected " + JSON.stringify(want)); };
+function read(b) {
+  const s = A.survey(b), supplies = [A.guessSupply(b, s)[0]], d = D.diagram(b, s, A.build(b, s, { supplies }), supplies), id = ref => b.parts.findIndex(p => p.ref === ref), block = ref => d.blocks[(d.of.get(id(ref)) || [])[0]];
+  const link = (p, q) => { const l = d.links.find(l => [[p, q], [q, p]].some(([x, y]) => d.blocks[l.a].parts.includes(id(x)) && d.blocks[l.b].parts.includes(id(y)))); return l && [...l.buses, ...l.rest.map(x => x.name)]; };
+  return { d, id, link, role: ref => block(ref) && block(ref).role, mates: ref => block(ref).parts.map(i => b.parts[i].ref), helps: ref => { const h = d.helped.get(id(ref)); return h && b.parts[h.part].ref; }, feeds: (p, q) => d.flows.some(f => d.blocks[f.a].parts.includes(id(p)) && d.blocks[f.b].parts.includes(id(q))) };
+}
+/* Every block has one place, and none lies on another. */
+function places(name, d) {
+  for (const o of [{}, { pairs: true }, { beside: true }, { beside: true, pairs: true }]) { const a = D.arrange(d, o), l = [...a.at.values()]; is(`${name}, ${JSON.stringify(o)}: every block has a place`, a.at.size, d.blocks.length); is(`${name}, ${JSON.stringify(o)}: no overlap`, l.filter((p, i) => l.some((q, j) => j > i && p.x < q.x + q.w - 1 && q.x < p.x + p.w - 1 && p.y < q.y + q.h - 1 && q.y < p.y + p.h - 1)).length, 0); }
+}
+const nets = ["", "GND", "+12V", "+3V3", "SDA", "SCL", "OUT1", "Net-(D1-A)", "RS_A", "RS_B", "TXD", "RXD", "OUT2", "Net-(D2-A)"], parts = [], pads = [];
+const add = (ref, val, fp, pins) => { const c = parts.length; parts.push({ ref, val, fp, x: c * 10, y: 0, a: 0, back: 0, box: [-2, -2, 2, 2] }); pins.forEach(([net, f, t], i) => pads.push({ c, n: String(i + 1), ...(f ? { f } : {}), ...(t ? { t } : {}), net: nets.indexOf(net), x: c * 10 + i, y: 0, w: 0.5, h: 0.5, a: 0, s: "rect", on: [0] })); };
+add("J1", "12V IN", "TerminalBlock_P5.08", [["+12V"], ["GND"]]); add("U1", "AMS1117-3.3", "SOT-223", [["GND", "GND", "power_in"], ["+3V3", "VO", "power_out"], ["+12V", "VI", "power_in"]]);
+add("U2", "STM32G071", "LQFP-48", [["+3V3", "VDD", "power_in"], ["GND", "VSS", "power_in"], ["SDA", "PB7"], ["SCL", "PB6"], ["OUT1", "PA1"], ["TXD", "PA9"], ["RXD", "PA10"], ["OUT2", "PA2"]]); add("U3", "SHT40", "DFN-4", [["SDA", "SDA"], ["SCL", "SCL"], ["+3V3", "VDD", "power_in"], ["GND", "VSS", "power_in"]]);
+add("U4", "MAX3485", "SOIC-8", [["RXD", "RO"], ["TXD", "DI"], ["RS_A", "A"], ["RS_B", "B"], ["+3V3", "VCC", "power_in"], ["GND", "GND", "power_in"]]); add("J2", "Bus", "TerminalBlock_P5.08", [["RS_A"], ["RS_B"]]);
+add("R1", "1k", "R_0603", [["OUT1"], ["Net-(D1-A)"]]); add("D1", "LED green", "LED_0603", [["GND", "K"], ["Net-(D1-A)", "A"]]); add("R2", "1k", "R_0603", [["OUT2"], ["Net-(D2-A)"]]); add("D2", "LED green", "LED_0603", [["GND", "K"], ["Net-(D2-A)", "A"]]); add("C1", "100n", "C_0402", [["+3V3"], ["GND"]]); add("R3", "4k7", "R_0402", [["SDA"], ["+3V3"]]);
+const t = read({ nets, parts, pads });
+is("supply", t.role("J1"), "Supply"); is("regulator", t.role("U1"), "Regulator"); is("the supply feeds it", t.feeds("J1", "U1"), true); is("controller", t.role("U2"), "Microcontroller"); is("sensor", t.role("U3"), "Temperature or climate sensor"); is("I²C between them", t.link("U2", "U3"), ["I²C"]); is("UART to the driver", t.link("U2", "U4"), ["UART"]); is("driver to its terminal", t.link("U4", "J2").length, 2);
+is("a lamp behind a resistor", t.link("U2", "D1").length, 2); is("equal lamps share a block", t.mates("D1"), ["D1", "D2"]); is("a pull-up belongs to a chip on its signal", ["U2", "U3"].includes(t.helps("R3")), true); is("a capacitor belongs to a chip on its supply", !!t.helps("C1"), true); is("short list", D.shortList(["C10", "C2", "C3", "C1", "C11"]), "C1–C3, C10, C11"); places("small board", t.d);
+const none = { nets: ["", "GND"], parts: [{ ref: "R1", val: "1k", fp: "R_0603", x: 0, y: 0, a: 0, back: 0, box: [-1, -1, 1, 1] }], pads: [{ c: 0, n: "1", net: 1, x: 0, y: 0, w: 1, h: 1, a: 0, s: "rect", on: [0] }] }, ns = A.survey(none), nd = D.diagram(none, ns, A.build(none, ns, { supplies: [] }), []); is("a board without chips gives an empty diagram", [nd.blocks.length, D.arrange(nd).w], [0, 0]);
+is("a chip has a body", partBody(parts[2], [{ n: "1", u: -2.5, v: 0, hu: 0.5, hv: 0.2 }]).length > 1, true); is("a mounting hole has none", partBody({ ref: "H1", val: "", fp: "MountingHole_3.2mm", box: [-2, -2, 2, 2] }, [{ n: "1", u: 0, v: 0, hu: 2, hv: 2 }]).length, 0);
+if (fs.existsSync(at("board.json"))) {
+  const e = read(JSON.parse(fs.readFileSync(at("board.json"), "utf8"))); is("example: controller", e.role("U3"), "Microcontroller with Wi-Fi"); is("example: input to converter", e.feeds("J1", "F1") && e.feeds("F1", "U1") && e.feeds("U1", "U14"), true); is("example: USB as the other supply", [e.role("J9") !== undefined, e.feeds("J9", "U13"), e.feeds("U13", "U14")], [true, true, true]);
+  is("example: Ethernet", e.link("U20", "J12")[0], "Ethernet"); is("example: SPI to the Ethernet controller", e.link("U20", "U23")[0], "SPI"); is("example: six equal inputs", e.mates("U6").length, 6); is("example: the converter's coil", e.helps("L1"), "U1"); places("example", e.d);
+}
+console.log(bad ? bad + " failed" : "all checks passed"); process.exit(bad ? 1 : 0);

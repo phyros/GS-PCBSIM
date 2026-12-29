@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>KiCad board heat and current analyser</title>
-<meta name="claude:search" content="Website that analyses a KiCad project: heat and current on a circuit board, similar to a PCB thermal simulator. It finds the supplies, regulators and loads by itself. It shows a temperature map and the flow of current over each copper layer, ranks narrow necks and vias, and lists part temperatures against their limits. Loads and surroundings can be changed, and a whole KiCad project can be added as a folder, a zip or a board file.">
+<meta name="claude:search" content="Website that analyses a KiCad project: heat and current on a circuit board, similar to a PCB thermal simulator. It finds the supplies, regulators and loads by itself. It shows a temperature map and the flow of current over each copper layer, ranks narrow necks and vias, and lists part temperatures against their limits. A second view shows the board in 3D beside a block diagram of how it works, linked by clicks. Loads and surroundings can be changed, and a whole KiCad project can be added as a folder, a zip or a board file.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="app.css"></head><body>
-<header id="top" hidden><div><h1 id="name"></h1><p id="sum" role="status"></p></div><div class="acts"><select class="lang" aria-label="Language / Idioma"><option value="en">English</option><option value="es">Español</option></select><button id="back">All projects</button></div></header>
+<header id="top" hidden><div><h1 id="name"></h1><p id="sum" role="status"></p></div><div class="acts"><div class="seg" role="group" aria-label="View"><button id="m-heat" aria-pressed="true">Heat and current</button><button id="m-both" aria-pressed="false">3D and diagram</button></div><select class="lang" aria-label="Language / Idioma"><option value="en">English</option><option value="es">Español</option></select><button id="back">All projects</button></div></header>
 <section id="home">
  <select class="lang" aria-label="Language / Idioma"><option value="en">English</option><option value="es">Español</option></select>
  <h1>See where a KiCad board gets hot</h1>
@@ -38,4 +38,21 @@
  <div id="p-basis" role="tabpanel" aria-labelledby="t-basis" hidden></div>
 </aside>
 </main>
-<script src="i18n.js"></script><script src="example.js"></script><script src="autoload.js"></script><script src="project.js"></script><script src="pdf.js"></script><script src="review.js"></script><script src="app.js"></script></body></html>
+<section id="both" hidden aria-label="3D and diagram">
+ <div class="pane" id="solid">
+  <canvas id="gl" tabindex="0" aria-label="Board in 3D. Drag to turn, right-drag or Shift and drag to move, scroll to zoom, arrow keys to turn."></canvas>
+  <div class="tools"><div class="seg" role="group" aria-label="Look from"><button id="s-angle">Angled</button><button id="s-top">Top</button><button id="s-bottom">Bottom</button></div></div>
+  <div class="zoom"><button id="s-in" aria-label="Zoom in">+</button><button id="s-out" aria-label="Zoom out">−</button></div>
+  <details id="m-box"><summary>3D models</summary><div><p id="m-say" role="status"></p><label id="m-net"><input type="checkbox" id="m-online"> <span>Download missing models from KiCad's library</span></label><p class="soft" id="m-net-say">KiCad's library is on gitlab.com, which then sees the names of the models. Each is downloaded once.</p><p><label class="btn" for="m-dir">Choose KiCad models folder<input id="m-dir" type="file" webkitdirectory multiple></label></p><div id="m-missing"></div></div></details>
+  <p class="hint">Drag to turn, right-drag to move, scroll to zoom</p>
+  <div id="s-name" hidden></div><output id="s-tip" hidden></output>
+  <p id="s-none" hidden>This browser can't show 3D, because WebGL 2 is missing or turned off. The diagram still works.</p>
+ </div>
+ <div id="split" role="separator" tabindex="0" aria-label="Divider between board and diagram" aria-valuemin="15" aria-valuemax="85" aria-valuenow="50"></div>
+ <div class="pane" id="plan">
+  <div id="dia-box"><svg id="dia" aria-label="Block diagram"></svg>
+   <div id="dia-bar"><div class="seg" id="ways" role="group" aria-label="Split"><button id="b-row" aria-pressed="true">Side by side</button><button id="b-col" aria-pressed="false">Stacked</button></div><div class="keys"><button id="d-in" aria-label="Zoom in">+</button><button id="d-out" aria-label="Zoom out">−</button><button id="d-fit">Fit</button></div></div></div>
+  <div id="about" role="region" aria-label="About the chosen part" aria-live="polite" tabindex="0"></div>
+ </div>
+</section>
+<script src="i18n.js"></script><script src="example.js"></script><script src="autoload.js"></script><script src="project.js"></script><script src="pdf.js"></script><script src="review.js"></script><script src="models.js"></script><script src="diagram.js"></script><script src="solid.js"></script><script src="both.js"></script><script src="app.js"></script></body></html>

@@ -199,4 +199,4 @@ function build(b, s, plan) {
   const dark = s.isRail.flatMap((v, k) => v && !V.has(k) && s.loads.some(l => l.net === k && l.kind === "chip") ? [b.nets[k]] : []);
   return { sources, nets, rows, rails, issues, dark, totals, need: [...new Set(need)] };
 }
-if (typeof module !== "undefined") module.exports = { KNOWN, survey, reach, guessSupply, build, voltsInName, voltsInValue, ohms, isGround };
+if (typeof module !== "undefined") module.exports = { KNOWN, OPTO, last, survey, reach, guessSupply, build, voltsInName, voltsInValue, ohms, isGround };

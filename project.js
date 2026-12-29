@@ -2,7 +2,7 @@
 /* Reading a KiCad project from a folder, a zip or single files, and keeping projects in this browser. Nothing is sent anywhere. */
 const Project = (() => {
   const base = p => p.split("/").pop(), dir = p => p.slice(0, p.length - base(p).length);
-  const wanted = p => /\.kicad_(pcb|sch)$/i.test(p) && !/-backups\/|(^|\/)(__MACOSX|\.git|\.history)\//.test(p) && !/^(_autosave-|~|\._)/.test(base(p));
+  const wanted = p => /\.(kicad_(pcb|sch)|step|stp|wrl)$/i.test(p) && !/-backups\/|(^|\/)(__MACOSX|\.git|\.history)\//.test(p) && !/^(_autosave-|~|\._)/.test(base(p));
 
   async function unzip(file) {
     const v = new DataView(await file.arrayBuffer()), n = v.byteLength, bytes = (a, l) => new Uint8Array(v.buffer, a, l), out = []; let e = n - 22;
@@ -11,7 +11,7 @@ const Project = (() => {
     while (left-- > 0 && v.getUint32(at, true) === 0x02014b50) {
       const flags = v.getUint16(at + 8, true), how = v.getUint16(at + 10, true), packed = v.getUint32(at + 20, true), nl = v.getUint16(at + 28, true), local = v.getUint32(at + 42, true), path = new TextDecoder().decode(bytes(at + 46, nl)).replace(/\\/g, "/");
       at += 46 + nl + v.getUint16(at + 30, true) + v.getUint16(at + 32, true); if (!wanted(path)) continue; if (flags & 1) throw new Error(tr`This zip has a password. Unpack it and add the folder.`);
-      out.push({ path, text: async () => { const d = bytes(local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true), packed); if (how === 0) return new TextDecoder().decode(d); if (how !== 8) throw new Error(tr`This zip uses a compression I can't read. Unpack it and add the folder.`); return new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text(); } });
+      const open = as => async () => { const d = bytes(local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true), packed); if (how === 0) return as === "text" ? new TextDecoder().decode(d) : d.slice().buffer; if (how !== 8) throw new Error(tr`This zip uses a compression I can't read. Unpack it and add the folder.`); return new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream("deflate-raw")))[as](); }; out.push({ path, text: open("text"), bytes: open("arrayBuffer") });
     }
     return out;
   }
@@ -22,7 +22,7 @@ const Project = (() => {
   }
   /* Files, or a drop event's items, to [{path, text()}] */
   async function collect(files) {
-    const out = [], zips = []; for (const f of files) { const path = f.at || f.webkitRelativePath || f.name; if (wanted(path)) out.push({ path, text: () => f.text() }); else if (/\.zip$/i.test(path)) zips.push(f); }
+    const out = [], zips = []; for (const f of files) { const path = f.at || f.webkitRelativePath || f.name; if (wanted(path)) out.push({ path, text: () => f.text(), bytes: () => f.arrayBuffer() }); else if (/\.zip$/i.test(path)) zips.push(f); }
     if (!out.some(f => /pcb$/i.test(f.path))) for (const z of zips) out.push(...await unzip(z)); return out;
   }
   async function dropped(data) {

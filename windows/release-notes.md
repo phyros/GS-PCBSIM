@@ -1,11 +1,18 @@
 GS-PCBSIM shows how hot a KiCad board gets and how current moves through its copper, and writes a review of dangers and problems as a PDF.
 
-**Download `GS-PCBSIM.exe`** below and start it. It is one file for 64-bit Windows 10 and 11, needs no installation and works without internet. The file is not signed, so Windows may show "Windows protected your PC": choose **More info**, then **Run anyway**.
+**Download `GS-PCBSIM.exe`** below and start it. It is one file for 64-bit Windows 10 and 11, needs no installation and works without internet, except to download 3D models that are not on this computer. The file is not signed, so Windows may show "Windows protected your PC": choose **More info**, then **Run anyway**.
 
 - Reads a KiCad project folder, a zip or a `.kicad_pcb` file. Your files stay on your computer.
 - Finds supplies, regulators and loads, and lets you correct them.
 - Shows temperature and current on every copper layer, with the weak spots ranked.
 - Works in English and Spanish, including the PDF review. / Funciona en inglés y español, incluida la revisión en PDF.
+
+**New in 1.4.0**
+
+- A new view, **3D and diagram**, at the top of the window. One half shows the board in 3D, the other a block diagram of how it works, made from the board itself: where power comes in, what each regulator makes, and which chips and connectors are joined by which signals.
+- Click a block and its parts light up in 3D. Click a part in 3D and its block lights up in the diagram. Click a line to see its tracks.
+- The halves stand side by side or stacked, and the divider between them can be dragged.
+- Parts are shown with their real 3D models, from the project folder, from the KiCad on this computer, or else downloaded from KiCad's library on gitlab.com, which then sees the names of those models. Turn the download off under **3D models**. A part without a model gets a simple shape.
 
 **New in 1.3.1**
 
@@ -21,4 +28,4 @@ GS-PCBSIM shows how hot a KiCad board gets and how current moves through its cop
 
 Temperatures are estimates. Chip currents are typical figures to check against datasheets, and the review does not replace a safety check by a qualified engineer.
 
-`WebView2-license.txt` is the license of the Microsoft WebView2 library inside the `.exe`.
+`WebView2-license.txt` is the license of the Microsoft WebView2 library inside the `.exe`. The `.exe` also contains occt-import-js and Open CASCADE (LGPL-2.1) and fzstd (MIT), whose licenses and sources are listed in [vendor](https://github.com/phyros/GS-PCBSIM/tree/main/vendor).
