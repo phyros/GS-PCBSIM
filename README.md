@@ -36,6 +36,15 @@ claude mcp add --scope user gs-pcbsim -- npx -y github:phyros/GS-PCBSIM
 
 On Windows, without WSL, write `cmd /c npx` in place of `npx`.
 
+To update, remove it and add it again with the version you want, then start a new session. You can also ask Claude Code to do this for you.
+
+```
+claude mcp remove --scope user gs-pcbsim
+claude mcp add --scope user gs-pcbsim -- npx -y github:phyros/GS-PCBSIM#v1.6.0
+```
+
+The [releases page](https://github.com/phyros/GS-PCBSIM/releases) lists the versions.
+
 ### Other MCP clients
 
 Run `npx -y github:phyros/GS-PCBSIM`, or `node mcp/server.js` in a copy of this repository, as a stdio server.
@@ -59,6 +68,22 @@ The server can't be added to Claude on the web or on a phone, because those reac
 The tools whose names start with `save` write a file, the others only read. You can tell Claude the supply voltage, the current or heat of a part, the air temperature, the layer thicknesses, the operating mode and more. Give it the project folder rather than the board file alone, because the schematic helps to find the loads. The findings and the PDF can be in English or Spanish.
 
 ![Current on the top layer drawn by the MCP server, with arrows and the narrowest places in percent of the guideline](docs/mcp-current.png)
+
+### Operating modes and heat over time
+
+Claude can calculate a board when it idles, in normal use and in the worst case, or in modes you describe, such as "motor running, 3 A at J5". Idle takes chips at 10 % of their usual current with relays and lamps off, worst case takes chips at 130 %. Both are starting guesses, so tell Claude the real figures when you know them.
+
+It can also run modes one after the other, starting with a board as warm as the air. For one of KiCad's demo boards, 20 minutes of worst case in 50 °C air and then 20 minutes of idle give this: the regulator VR201 passes its usual limit of 125 °C after about 1 minute, reaches 160 °C, and the board is back within 2 °C of the air at the end. Times are rougher than final temperatures, because the heat stored in each part is taken from its size.
+
+### How a board works
+
+Claude can explain a board from its block diagram, and save the diagram as a PDF or SVG file. This one was saved by the MCP server, without any drawing by hand:
+
+![Block diagram of a KiCad demo board, with the power path and its currents at the top and the microcontroller with everything joined to it below](docs/mcp-diagram.png)
+
+Ask for other names, or for blocks to be joined, such as "call U204 the debug port" or "group U205 and CAN_EN201 as CAN bus".
+
+### Good to know
 
 Large boards take a minute or more. If Claude stops waiting, ask it to try again.
 
@@ -84,6 +109,8 @@ The Windows application can put a button in the toolbar of KiCad's PCB editor, f
 2. In KiCad, open **Preferences**, choose **Plugins**, turn on **Enable KiCad API** and restart KiCad.
 
 The button opens the board of the PCB editor, as it was last saved. After that, each time you save the board or its schematic in KiCad, the application reads it again and recalculates. Your loads, modes, block names and groups stay.
+
+![A board opened from KiCad, with a line under its name that says it is read again at each save](docs/kicad-linked.png)
 
 The button is a plugin in `Documents\KiCad\<version>\plugins\gs-pcbsim`. It asks KiCad only which board is open, and changes nothing in it. **Remove the button** takes the folder away. You can also open a board with `GS-PCBSIM.exe "C:\Boards\Motor\motor.kicad_pcb"`.
 
@@ -184,7 +211,7 @@ A menu at the top right switches the page, the review and the PDF between Englis
 - review.js, pdf.js: turn the result into a list of dangers, problems and points to check with fixed rules, and write it as a PDF.
 - example.js, board.json, sample.png: an optional example board with loads reviewed part by part. They are kept out of this public repository, and the page works without them.
 - i18n.js: the Spanish version of every text, and the language switch.
-- windows/: the Windows application, and the tests that drive it.
+- windows/: the Windows application, and the tests that drive it. test_kicad.py presses the button with a stand-in for KiCad.
 - test/check.js: the solver against known answers. test/auto.js: automatic loads against the reviewed ones, and pin names read from the schematic. test/diagram.js: the blocks and links of a small board. test/language.js: every text has a Spanish version. test/mcp.js: the MCP server as a client sees it.
 
 "Look up with Claude" appears only when the page runs inside Claude.
