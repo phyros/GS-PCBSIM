@@ -102,7 +102,7 @@ with sync_playwright() as pw:
     page.wait_for_selector("#dia .block.group", timeout=5000)
     print("blocks grouped, currents shown:", page.locator("#dia .amps").count())
     browser.new_browser_cdp_session().send("Browser.setDownloadBehavior", {"behavior": "default"})
-    for kind, start in [("svg", b"<?xml"), ("pdf", b"%PDF-")]:
+    for kind, head in [("svg", b"<?xml"), ("pdf", b"%PDF-")]:
         before = set(downloads.glob("StickHub-diagram*." + kind))
         page.click("#d-save summary")
         page.click("#d-" + kind)
@@ -112,7 +112,7 @@ with sync_playwright() as pw:
             if new:
                 break
             time.sleep(0.5)
-        assert new and new[0].read_bytes()[:5] == start, "the diagram was not saved as " + kind
+        assert new and new[0].read_bytes()[:5] == head, "the diagram was not saved as " + kind
     print("diagram saved as SVG and PDF")
     page.click("#m-heat")
     browser.new_browser_cdp_session().send("Browser.setDownloadBehavior", {"behavior": "default"})      # Playwright redirects downloads; undo that
