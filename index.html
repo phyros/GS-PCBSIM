@@ -26,14 +26,17 @@
  <div id="zoom"><button id="z-in" aria-label="Zoom in">+</button><button id="z-out" aria-label="Zoom out">−</button><button id="z-fit">Fit</button></div>
  <div id="scale"><span id="lo"></span><i id="ramp"></i><span id="hi"></span></div>
  <output id="tip" hidden></output>
+ <div id="when" hidden><button id="w-play" aria-label="Play">▶</button><input type="range" id="w-at" min="0" step="1" aria-label="Moment to show"><span id="w-text"></span><button id="w-off">Final heat</button></div>
  <div id="note" role="status"></div>
 </section>
 <aside>
- <nav class="tabs" role="tablist"><button role="tab" id="t-power" aria-controls="p-power" aria-selected="true">Power</button><button role="tab" id="t-review" aria-controls="p-review" aria-selected="false">Review</button><button role="tab" id="t-parts" aria-controls="p-parts" aria-selected="false">Parts</button><button role="tab" id="t-weak" aria-controls="p-weak" aria-selected="false">Weak spots</button><button role="tab" id="t-loads" aria-controls="p-loads" aria-selected="false">Conditions</button><button role="tab" id="t-basis" aria-controls="p-basis" aria-selected="false">Basis</button></nav>
+ <div id="pick" hidden><label for="mode">Operating mode</label><select id="mode"></select></div>
+ <nav class="tabs" role="tablist"><button role="tab" id="t-power" aria-controls="p-power" aria-selected="true">Power</button><button role="tab" id="t-review" aria-controls="p-review" aria-selected="false">Review</button><button role="tab" id="t-parts" aria-controls="p-parts" aria-selected="false">Parts</button><button role="tab" id="t-weak" aria-controls="p-weak" aria-selected="false">Weak spots</button><button role="tab" id="t-time" aria-controls="p-time" aria-selected="false">Modes</button><button role="tab" id="t-loads" aria-controls="p-loads" aria-selected="false">Conditions</button><button role="tab" id="t-basis" aria-controls="p-basis" aria-selected="false">Basis</button></nav>
  <div id="p-power" role="tabpanel" aria-labelledby="t-power"></div>
  <div id="p-review" role="tabpanel" aria-labelledby="t-review" hidden></div>
  <div id="p-parts" role="tabpanel" aria-labelledby="t-parts" hidden></div>
  <div id="p-weak" role="tabpanel" aria-labelledby="t-weak" hidden></div>
+ <div id="p-time" role="tabpanel" aria-labelledby="t-time" hidden></div>
  <div id="p-loads" role="tabpanel" aria-labelledby="t-loads" hidden></div>
  <div id="p-basis" role="tabpanel" aria-labelledby="t-basis" hidden></div>
 </aside>
@@ -51,8 +54,8 @@
  <div id="split" role="separator" tabindex="0" aria-label="Divider between board and diagram" aria-valuemin="15" aria-valuemax="85" aria-valuenow="50"></div>
  <div class="pane" id="plan">
   <div id="dia-box"><svg id="dia" aria-label="Block diagram"></svg>
-   <div id="dia-bar"><div class="seg" id="ways" role="group" aria-label="Split"><button id="b-row" aria-pressed="true">Side by side</button><button id="b-col" aria-pressed="false">Stacked</button></div><div class="keys"><button id="d-in" aria-label="Zoom in">+</button><button id="d-out" aria-label="Zoom out">−</button><button id="d-fit">Fit</button></div></div></div>
+   <div id="dia-bar"><div class="seg" id="ways" role="group" aria-label="Split"><button id="b-row" aria-pressed="true">Side by side</button><button id="b-col" aria-pressed="false">Stacked</button></div><div class="keys"><button id="d-group" aria-pressed="false">Group blocks</button><details id="d-save"><summary>Export</summary><div><button id="d-pdf">PDF</button><button id="d-svg">SVG</button></div></details><button id="d-in" aria-label="Zoom in">+</button><button id="d-out" aria-label="Zoom out">−</button><button id="d-fit">Fit</button></div><p class="bad" id="d-err" role="alert"></p></div></div>
   <div id="about" role="region" aria-label="About the chosen part" aria-live="polite" tabindex="0"></div>
  </div>
 </section>
-<script src="i18n.js"></script><script src="example.js"></script><script src="autoload.js"></script><script src="project.js"></script><script src="pdf.js"></script><script src="review.js"></script><script src="models.js"></script><script src="diagram.js"></script><script src="solid.js"></script><script src="both.js"></script><script src="app.js"></script></body></html>
+<script src="i18n.js"></script><script src="example.js"></script><script src="autoload.js"></script><script src="project.js"></script><script src="pdf.js"></script><script src="signals.js"></script><script src="review.js"></script><script src="models.js"></script><script src="diagram.js"></script><script src="sheet.js"></script><script src="solid.js"></script><script src="both.js"></script><script src="modes.js"></script><script src="app.js"></script></body></html>

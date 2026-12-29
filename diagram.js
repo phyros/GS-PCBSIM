@@ -129,22 +129,46 @@ function diagram(b, s, tree, supplies) {
 
   // 7. converters that a chip switches on and off
   const control = []; for (const w of wires.values()) for (const [i, j] of [[w.a, w.b], [w.b, w.a]]) if (converts.has(i) && of.has(i) && of.has(j) && blocks[of.get(i)[0]].band === "power" && kinds[j][0] !== "plug" && kinds[j][1] !== "Lamp" && !converts.has(j)) control.push({ power: of.get(i)[0], by: of.get(j)[0], part: j, name: w.wires[0].name });
-  return { blocks, links: L, flows, makes, of, helped, control, rails, name: b.name };
+  for (const x of blocks) x.key = x.band + ":" + part(x.parts[0]).ref; return { blocks, links: L, flows, makes, of, helped, control, rails, name: b.name };
 }
 
+/* The diagram with a person's own names and groups: edits = {names: {key: text}, groups: [{name, band, refs}]}. A group's blocks become one block, which keeps them in `members`.
+   Power and signals stay apart, and a group that would feed itself through a block outside it is left out. */
+function edited(d, b, edits) {
+  let out = { ...d, blocks: d.blocks.map(x => ({ ...x, ...(edits.names[x.key] ? { title: edits.names[x.key] } : {}) })) };
+  edits.groups.forEach((g, k) => { const refs = new Set(g.refs), ids = out.blocks.filter(x => x.band === g.band && !x.members && x.parts.some(i => refs.has(b.parts[i].ref))).map(x => x.id); if (ids.length > 1 && !loops(out, ids)) out = merged(out, ids, { title: g.name, group: k }); });
+  return out;
+}
+/* Whether power that leaves these blocks comes back to them through another one. */
+function loops(d, ids) { const own = new Set(ids), seen = new Set(), todo = d.flows.filter(f => own.has(f.a) && !own.has(f.b)).map(f => f.b); while (todo.length) { const i = todo.pop(); if (own.has(i)) return true; if (seen.has(i)) continue; seen.add(i); for (const f of d.flows) if (f.a === i) todo.push(f.b); } return false; }
+function merged(d, ids, more) {
+  const own = new Set(ids), list = ids.map(i => d.blocks[i]), rest = d.blocks.filter(x => !own.has(x.id)), all = k => [...new Set(list.flatMap(x => x[k] || []))], out = all("out"), role = ["Supply", "Other supply"].find(r => list.some(x => x.role === r)) || list[0].role, volts = (list.find(x => x.role === role) || {}).volts;
+  const one = { ...list[0], parts: all("parts"), help: all("help"), rails: all("rails").filter(n => !out.includes(n)), role, volts, kind: list.some(x => x.kind === "control") ? "control" : list[0].kind, members: list, key: "group:" + more.group, ...more }; if (list.some(x => x.out)) one.out = out;
+  const blocks = [...rest, one].map((x, id) => ({ ...x, id })), to = new Map(rest.map((x, i) => [x.id, i])); for (const i of ids) to.set(i, blocks.length - 1);
+  const links = new Map(); for (const l of d.links) { const p = to.get(l.a), q = to.get(l.b); if (p === q) continue; const k = Math.min(p, q) + "-" + Math.max(p, q), m = links.get(k); if (!m) { links.set(k, { ...l, a: p, b: q }); continue; } const only = (l, f) => [...new Map(l.map(x => [f(x), x])).values()]; m.wires = only([...m.wires, ...l.wires], x => x.nets[0]); m.rest = only([...m.rest, ...l.rest], x => x.nets[0]); m.buses = [...new Set([...m.buses, ...l.buses])]; m.nets = [...new Set([...m.nets, ...l.nets])]; }
+  const flows = new Map(); for (const f of d.flows) { const p = to.get(f.a), q = to.get(f.b), k = p + "-" + q + "-" + f.net; if (p !== q && !(flows.has(k) && f.other)) flows.set(k, { ...f, a: p, b: q }); }
+  return { ...d, blocks, links: [...links.values()], flows: [...flows.values()], makes: new Map([...d.makes].map(([n, i]) => [n, to.get(i)])), of: new Map([...d.of].map(([i, l]) => [i, [...new Set(l.map(x => to.get(x)))]])), helped: new Map([...d.helped].map(([i, h]) => [i, { ...h, block: to.get(h.block) }])), control: d.control.map(c => ({ ...c, power: to.get(c.power), by: to.get(c.by) })) };
+}
+/* The current that enters a block on a net, from the currents at its pins, {"/VCC": {"U1.3": -0.2}}: what a pin takes is negative. */
+function taken(b, x, net, nets) { const own = new Set(x.parts.map(i => b.parts[i].ref)); let a = 0; for (const [pin, v] of Object.entries(nets[b.nets[net]] || {})) if (own.has(pin.slice(0, pin.lastIndexOf(".")))) a -= v; return a; }
+/* Adds {amps, volts} to every power line that carries a current. */
+function carried(d, b, nets) { return { ...d, flows: d.flows.map(f => { const { amps, volts, ...rest } = f, a = f.other ? 0 : taken(b, d.blocks[f.b], f.net, nets), r = d.rails.get(f.net); return a > 5e-4 ? { ...rest, amps: a, volts: r && !r.unknown ? r.volts : null } : rest; }) }; }
+const ampText = a => a < 0.0995 ? (a * 1000).toFixed(0) + " mA" : a.toFixed(2) + " A", wattText = w => w < 0.0995 ? (w * 1000).toFixed(0) + " mW" : w < 9.95 ? w.toFixed(1) + " W" : w.toFixed(0) + " W";
+
 /* Places. Power runs left to right along the top. Below it the controller stands in the middle, with what it talks to on both sides and what those talk to further out. */
-const BOX = { w: 172, h: 70, gap: 11, lane: 48 };
+const BOX = { w: 172, h: 70, gap: 11, lane: 48, feed: 92 };
 /* `beside` puts the signals to the right of the power, `pairs` stands blocks without followers two by two. */
 function arrange(d, { beside = false, pairs = false } = {}) {
   const { blocks, links, flows } = d, at = new Map(), paths = [], heads = []; let y0 = 0;
   // power: a tree from each supply. What another supply brings in runs along a row below and joins from there.
-  const main1 = flows.filter(f => !f.other), feeds = new Map(); for (const f of main1) feeds.set(f.a, [...(feeds.get(f.a) || []), f]); const others = blocks.filter(x => x.band === "power" && x.role === "Other supply"), late = new Set(); { const todo = others.map(x => x.id); while (todo.length) { const i = todo.pop(); if (late.has(i)) continue; late.add(i); for (const f of flows) if (f.other && f.a === i && !main1.some(g => g.b === f.b)) todo.push(f.b); } }
-  const tops = blocks.filter(x => x.band === "power" && !late.has(x.id) && !flows.some(f => f.b === x.id));
-  const lay = (id, x, y) => { const c = feeds.get(id) || []; let h = 0; for (const f of c) h += lay(f.b, x + BOX.w + BOX.lane, y + h) + BOX.gap; h = Math.max(BOX.h, h - BOX.gap); at.set(id, { x, y: c.length ? (at.get(c[0].b).y + at.get(c[c.length - 1].b).y) / 2 : y, w: BOX.w, h: BOX.h }); return h; };
+  let main1 = flows.filter(f => !f.other); const feeds = new Map(), others = blocks.filter(x => x.band === "power" && x.role === "Other supply" && !main1.some(f => f.a === x.id || f.b === x.id)), late = new Set(); { const todo = others.map(x => x.id); while (todo.length) { const i = todo.pop(); if (late.has(i)) continue; late.add(i); for (const f of flows) if (f.other && f.a === i && !main1.some(g => g.a === f.b || g.b === f.b)) todo.push(f.b); } }
+  main1 = flows.filter(f => !f.other || !late.has(f.a)); for (const f of main1) feeds.set(f.a, [...(feeds.get(f.a) || []), f]);           // a group can hold both supplies
+  const tops = blocks.filter(x => x.band === "power" && !late.has(x.id) && !main1.some(f => f.b === x.id));
+  const placed = new Set(), lay = (id, x, y) => { const c = (feeds.get(id) || []).filter(f => !placed.has(f.b)); for (const f of c) placed.add(f.b); let h = 0; for (const f of c) h += lay(f.b, x + BOX.w + BOX.feed, y + h) + BOX.gap; h = Math.max(BOX.h, h - BOX.gap); at.set(id, { x, y: c.length ? (at.get(c[0].b).y + at.get(c[c.length - 1].b).y) / 2 : y, w: BOX.w, h: BOX.h }); return h; };
   if (tops.length || others.length) { heads.push({ x: 0, y: 0, text: "Power" }); let y = 30; for (const t of tops) y += lay(t.id, 0, y) + BOX.gap;
-    for (const t of others) { let i = t.id, x = 0; const free = [...at.values()]; while (i !== undefined && late.has(i) && !at.has(i)) { at.set(i, { x, y, w: BOX.w, h: BOX.h }); x += BOX.w + BOX.lane; const f = flows.find(f => f.other && f.a === i); i = f && f.b; } const mine = [...at.values()].slice(free.length); while (y > 30 && !free.some(p => mine.some(q => p.x < q.x + q.w + 10 && p.x + p.w + 10 > q.x && p.y < q.y - 4 + q.h + 6 && p.y + p.h + 6 > q.y - 4))) { y -= 4; for (const q of mine) q.y -= 4; } y = Math.max(...[...at.values()].map(p => p.y + p.h)) + BOX.gap; }
+    for (const t of others) { let i = t.id, x = 0; const free = [...at.values()]; while (i !== undefined && late.has(i) && !at.has(i)) { at.set(i, { x, y, w: BOX.w, h: BOX.h }); x += BOX.w + BOX.feed; const f = flows.find(f => f.other && f.a === i); i = f && f.b; } const mine = [...at.values()].slice(free.length); while (y > 30 && !free.some(p => mine.some(q => p.x < q.x + q.w + 10 && p.x + p.w + 10 > q.x && p.y < q.y - 4 + q.h + 6 && p.y + p.h + 6 > q.y - 4))) { y -= 4; for (const q of mine) q.y -= 4; } y = Math.max(...[...at.values()].map(p => p.y + p.h)) + BOX.gap; }
     y0 = y + 22; }
-  for (const f of flows) { const p = at.get(f.a), q = at.get(f.b); if (p && q) paths.push({ flow: f, pts: elbow(p.x + p.w, p.y + p.h / 2, q.x, q.y + q.h / 2) }); }
+  for (const f of flows) { const p = at.get(f.a), q = at.get(f.b); if (p && q) paths.push({ flow: f, pts: elbow(p.x + p.w, p.y + p.h / 2, q.x, q.y + q.h / 2, BOX.feed - 16) }); }
   let x0 = 0; if (beside && at.size) { x0 = Math.max(...[...at.values()].map(p => p.x + p.w)) + 90; y0 = 0; }
   // signals: a tree from the best connected block
   const S = blocks.filter(x => x.band === "signal"), near = new Map(S.map(x => [x.id, []])); for (const l of links) { near.get(l.a)?.push(l); near.get(l.b)?.push(l); }
@@ -172,5 +196,5 @@ function arrange(d, { beside = false, pairs = false } = {}) {
   for (const l of links) { if (used.has(l) || !at.has(l.a) || !at.has(l.b)) continue; const p = at.get(l.a), q = at.get(l.b), [u, v] = p.x <= q.x ? [p, q] : [q, p], flat = Math.abs(u.x - v.x) < 40; paths.push({ link: l, loop: true, curve: flat ? [u.x + u.w, u.y + u.h * 0.7, u.x + u.w + 60, u.y + u.h * 0.7, v.x + v.w + 60, v.y + v.h * 0.3, v.x + v.w, v.y + v.h * 0.3] : [u.x + u.w, u.y + u.h * 0.75, u.x + u.w + 70, u.y + u.h * 0.75, v.x - 70, v.y + v.h * 0.75, v.x, v.y + v.h * 0.75] }); }
   const all = [...at.values()]; return { at, paths, heads, main, w: Math.max(0, ...all.map(p => p.x + p.w)), h: Math.max(0, ...all.map(p => p.y + p.h)) };
 }
-function elbow(x0, y0, x1, y1) { if (Math.abs(y0 - y1) < 1) return [[x0, y0], [x1, y1]]; const m = x1 > x0 ? x1 - 22 : x1 + 22; return [[x0, y0], [m, y0], [m, y1], [x1, y1]]; }
-if (typeof module !== "undefined") module.exports = { diagram, arrange, shortList, ROLES, PLUGS, NAMES };
+function elbow(x0, y0, x1, y1, end = 22) { if (Math.abs(y0 - y1) < 1) return [[x0, y0], [x1, y1]]; const m = x1 > x0 ? x1 - end : x1 + end; return [[x0, y0], [m, y0], [m, y1], [x1, y1]]; }
+if (typeof module !== "undefined") module.exports = { diagram, edited, loops, carried, taken, ampText, wattText, arrange, shortList, ROLES, PLUGS, NAMES };

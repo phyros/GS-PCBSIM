@@ -270,13 +270,14 @@ function hierarchy(A) {
   }
   for (const l of L) { l.x = new Float64Array(l.n); l.b = new Float64Array(l.n); l.r = new Float64Array(l.n); }
   const e = L[L.length - 1];
-  if (e.n <= 1500) {                 // dense Cholesky on the last level
-    const n = e.n, M = new Float64Array(n * n);
-    for (let i = 0; i < n; i++) { M[i * n + i] = e.D[i] * (1 + 1e-12); for (let k = e.ptr[i]; k < e.ptr[i + 1]; k++) M[i * n + e.col[k]] -= e.val[k]; }
-    for (let j = 0; j < n; j++) { let d = M[j * n + j]; for (let k = 0; k < j; k++) d -= M[j * n + k] ** 2; d = Math.sqrt(Math.max(d, 1e-300)); M[j * n + j] = d; for (let i = j + 1; i < n; i++) { let s = M[i * n + j]; for (let k = 0; k < j; k++) s -= M[i * n + k] * M[j * n + k]; M[i * n + j] = s / d; } }
-    e.chol = M;
-  }
+  if (e.n <= 1500) e.chol = cholesky(e);               // solved exactly on the last level
   return L;
+}
+function cholesky(e) {
+  const n = e.n, M = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) { M[i * n + i] = e.D[i] * (1 + 1e-12); for (let k = e.ptr[i]; k < e.ptr[i + 1]; k++) M[i * n + e.col[k]] -= e.val[k]; }
+  for (let j = 0; j < n; j++) { let d = M[j * n + j]; for (let k = 0; k < j; k++) d -= M[j * n + k] ** 2; d = Math.sqrt(Math.max(d, 1e-300)); M[j * n + j] = d; for (let i = j + 1; i < n; i++) { let s = M[i * n + j]; for (let k = 0; k < j; k++) s -= M[i * n + k] * M[j * n + k]; M[i * n + j] = s / d; } }
+  return M;
 }
 function sweep(A, x, b, back) {
   const { n, ptr, col, val, D } = A;
@@ -347,8 +348,9 @@ function buildNetwork(b, g, stack, plating) {
    or body to board), shared by pad area, and to the board beneath its body
    through a thin air gap and half the package (GAP). `body` is the surface in mm² of a tall part that also gives heat to the air. */
 const DEFAULT_THETA = 15, GAP = 1 / (0.0001 / 0.028 + 0.001 / 0.7);   // GAP in W/m²K: 0.1 mm of air plus 1 mm of moulding
-function solve(b, g, net, opt, start) {
-  const { gx, gy, gz, area, n, N, nl } = net, nx = g.nx, Ta = opt.ambient, src = opt.sources.filter(s => s.watts > 0), warn = [];
+/* Where each source gives its heat to the board, and the heat made in the copper itself. */
+function attach(b, g, net, src, copperHeat) {
+  const { area, n, N, nl } = net, nx = g.nx, warn = [];
   const byRef = new Map(b.parts.map((p, i) => [p.ref, i])), chips = [], P = new Float64Array(n);
   let placed = 0;
   for (const s of src) {
@@ -363,24 +365,38 @@ function solve(b, g, net, opt, start) {
     const skip = new Set(cells.keys()), below = s.pads ? partCells(b, g, net, c).filter(q => !skip.has(q)).map(q => [face * N + q, area[q] * GAP]) : [];
     chips.push({ below, ref: s.ref, watts: s.watts, theta: s.theta || DEFAULT_THETA, list, body: (s.body || 0) * 1e-6 });
   }
-  if (opt.copperHeat) for (let i = 0; i < n; i++) if (opt.copperHeat[i]) { if (area[i % N]) { P[i] += opt.copperHeat[i]; placed += opt.copperHeat[i]; } }
-  const M = n + chips.length, T = new Float64Array(M).fill(Ta + 5), B = new Float64Array(M), sink = new Float64Array(2 * N);
-  if (start && start.length === n) T.set(start);
-  chips.forEach((c, k) => { T[n + k] = Ta + 5; });
+  if (copperHeat) for (let i = 0; i < n; i++) if (copperHeat[i] && area[i % N]) { P[i] += copperHeat[i]; placed += copperHeat[i]; }
+  return { chips, P, placed, warn };
+}
+/* The board and its sources as one network of conductances. `own` is what leaves each node towards its neighbours. */
+function wire(net, nx, chips) {
+  const { gx, gy, gz, n, N } = net, M = n + chips.length;
   const ea = [], eb = [], eg = [], join = (a, b, v) => { if (v) { ea.push(a); eb.push(b); eg.push(v); } };
   for (let k = 0; k < n; k++) { join(k, k + 1, gx[k]); join(k, k + nx, gy[k]); join(k, k + N, gz[k]); }
   chips.forEach((c, j) => { for (const [i, w] of c.list) join(i, n + j, w / c.theta); for (const [i, G] of c.below) join(i, n + j, G); });
   const A = csr(M, ea, eb, eg, ea.length), own = new Float64Array(M); for (let k = 0; k < ea.length; k++) { own[ea[k]] += eg[k]; own[eb[k]] += eg[k]; }
+  return { A, own };
+}
+/* Still-air film coefficients of the top and bottom, in W/m²K, for a mean board temperature. */
+function films(net, g, opt, mean) {
+  let Atot = 0; for (const a of net.area) Atot += a; const wide = g.nx * g.cell * 1e-3, high = g.ny * g.cell * 1e-3, Ta = opt.ambient;
+  const dT = Math.max(0.5, Math.abs(mean - Ta)), Tf = 273.15 + (mean + Ta) / 2, k = 0.0263 * (Tf / 300) ** 0.82, nu = 1.589e-5 * (Tf / 300) ** 1.75;
+  const nus = (c, L) => c * (9.81 / Tf * dT * L ** 3 / nu ** 2 * 0.707) ** 0.25 * k / L, L = Atot / (2 * (wide + high)), up = opt.vertical;
+  return opt.film || [0.54, 0.27].map(c => (up ? nus(0.59, high) : nus(c, L)) * opt.air * (opt.scale || 1));
+}
+function solve(b, g, net, opt, start) {
+  const { area, n, N, nl } = net, Ta = opt.ambient, { chips, P, placed, warn } = attach(b, g, net, opt.sources.filter(s => s.watts > 0), opt.copperHeat);
+  const M = n + chips.length, T = new Float64Array(M).fill(Ta + 5), B = new Float64Array(M), sink = new Float64Array(2 * N);
+  if (start && start.length === n) T.set(start);
+  chips.forEach((c, k) => { T[n + k] = Ta + 5; });
+  const { A, own } = wire(net, g.nx, chips);
   let levels = null;
   let Atot = 0, W = 0; for (const a of area) Atot += a;
-  const wide = g.nx * g.cell * 1e-3, high = g.ny * g.cell * 1e-3;
   let hTop = 0, hBot = 0, hRad = 0, iters = 0;
   for (let pass = 0; pass < 12; pass++) {
     // film coefficients from the present temperatures
     let mean = 0; for (let i = 0; i < N; i++) if (area[i]) mean += area[i] * (T[i] + T[(nl - 1) * N + i]) / 2;
-    mean /= Atot; const dT = Math.max(0.5, mean - Ta), Tf = 273.15 + (mean + Ta) / 2, k = 0.0263 * (Tf / 300) ** 0.82, nu = 1.589e-5 * (Tf / 300) ** 1.75;
-    const nus = (c, L) => c * (9.81 / Tf * dT * L ** 3 / nu ** 2 * 0.707) ** 0.25 * k / L, L = Atot / (2 * (wide + high)), up = opt.vertical;
-    const nt = opt.film ? opt.film[0] : (up ? nus(0.59, high) : nus(0.54, L)) * opt.air * (opt.scale || 1), nb = opt.film ? opt.film[1] : (up ? nus(0.59, high) : nus(0.27, L)) * opt.air * (opt.scale || 1), change = Math.abs(nt - hTop); hTop = nt; hBot = nb;
+    mean /= Atot; const [nt, nb] = films(net, g, opt, mean), change = Math.abs(nt - hTop); hTop = nt; hBot = nb;
     B.fill(0); B.set(P); const D = own.slice(); chips.forEach((c, j) => { const t = T[n + j] + 273.15, a = Ta + 273.15, G = c.body * (opt.emissivity * 5.67e-8 * (t * t + a * a) * (t + a) + (nt + nb) / 2); c.G = G; D[n + j] += G; B[n + j] = c.watts + G * Ta; });
     let rad = 0;
     for (let i = 0; i < N; i++) if (area[i]) for (const s of [0, 1]) {
@@ -398,6 +414,51 @@ function solve(b, g, net, opt, start) {
   let mean = 0; for (let i = 0; i < N; i++) mean += area[i] * (T[i] + T[(nl - 1) * N + i]) / 2;
   return { T: T.slice(0, n), chips: Object.fromEntries(chips.map((c, k) => [c.ref, T[n + k]])), placed, lost: W, mean: mean / Atot, hTop, hBot, hRad, iters, warn };
 }
+
+/* ---------- 4b. Heat over time ----------
+   The same network with the heat each piece stores. `mass` is J/K of every part, taken from the size of its body; a part that gives off heat
+   stores it itself, the others add to the board under them. Second-order backward steps that grow, and start small again whenever the loads change. */
+const C_CU = 3.45e6, C_FR4 = 1.9e6;                    // J/m³K
+function storage(b, g, net, stack, mass, chips) {
+  const { area, n, N, nl } = net, C = new Float64Array(n + chips.length), W = g.W, own = new Set(chips.map(c => c.ref));
+  for (let l = 0; l < nl; l++) {
+    const diel = ((l ? stack.gap[l - 1] : 0) + (l < nl - 1 ? stack.gap[l] : 0)) / 2 * 1e-3;
+    for (let y = 0; y < g.ny; y++) for (let x = 0; x < g.nx; x++) { const i = y * g.nx + x; if (!area[i]) continue; let c = 0; for (let j = 0; j < SUB; j++) for (let k = 0; k < SUB; k++) c += g.cu[l][(y * SUB + j) * W + x * SUB + k]; C[l * N + i] = area[i] * diel * C_FR4 + c * (g.px * 1e-3) ** 2 * stack.copper[l] * 1e-3 * C_CU; }
+  }
+  b.parts.forEach((p, i) => { const m = mass ? mass[i] : 0; if (!m || own.has(p.ref)) return; const cells = partCells(b, g, net, i), o = p.back ? (nl - 1) * N : 0; for (const q of cells) C[o + q] += m / cells.length; });
+  const at = new Map(b.parts.map((p, i) => [p.ref, i])); chips.forEach((c, k) => { C[n + k] = Math.max(1e-3, mass ? mass[at.get(c.ref)] : 0); }); return C;
+}
+/* steps: [{sources, copperHeat, ambient, seconds}], done one after the other from a board at `opt.start` °C, or the first step's air.
+   Yields {t, step, T, chips, mean} at the start and after every time step. */
+function* warmUp(b, g, net, stack, steps, opt) {
+  const { area, n, N, nl } = net, all = new Map(); for (const s of steps) for (const q of s.sources) if (q.watts > 0 && !all.has(q.ref)) all.set(q.ref, q);
+  let Atot = 0; for (const a of area) Atot += a; const list = [...all.values()], first = attach(b, g, net, list), refs = first.chips.map(c => c.ref), C = storage(b, g, net, stack, opt.mass, first.chips), M = C.length, begin = opt.start ?? steps[0].ambient, cache = new Map(), growth = opt.growth || 1.35;
+  let T = new Float64Array(M).fill(begin), t = 0; const mean = T => { let s = 0; for (let i = 0; i < N; i++) s += area[i] * (T[i] + T[(nl - 1) * N + i]) / 2; return s / Atot; };
+  const out = step => ({ t, step, T: T.slice(0, n), chips: Object.fromEntries(refs.map((r, k) => [r, T[n + k]])), mean: mean(T) }); yield out(0);
+  const built = s => {                                      // the network of a step; repeated steps share it
+    if (cache.has(s)) return cache.get(s); const now = new Map(s.sources.map(q => [q.ref, q])), a = attach(b, g, net, list.map(q => { const m = now.get(q.ref); return m ? { ...q, ...m } : { ...q, watts: 0 }; }), s.copperHeat), w = wire(net, g.nx, a.chips); w.A.D = w.own.slice(); for (let c = 0; c < n; c++) if (!area[c % N]) w.A.D[c] = 1; else w.A.D[c] += C[c]; for (let c = n; c < M; c++) w.A.D[c] += C[c];
+    const o = { ...a, ...w, levels: hierarchy(w.A), B: new Float64Array(M) }; o.B.set(a.P); a.chips.forEach((c, k) => { o.B[n + k] = c.watts; }); cache.set(s, o); return o;
+  };
+  const most = Math.max(1e-3, ...steps.map(s => built(s).placed));
+  for (let k = 0; k < steps.length; k++) {
+    const s = steps[k], o = built(s), Ta = s.ambient, end = t + s.seconds, top = s.seconds / (opt.least || 14), e = 5.67e-8 * (opt.emissivity ?? 0.9); let dt = Math.min(opt.dt || 0.5, s.seconds / 40), was = null, old = 0;
+    while (t < end - 1e-9) {
+      if (end - t < dt * 1.5) dt = end - t; const w = was ? dt / old : 0, a0 = (1 + 2 * w) / (1 + w), D = o.own.slice(), B = o.B.slice(), X = new Float64Array(M);
+      for (let i = 0; i < M; i++) { X[i] = was ? T[i] + w * (T[i] - was[i]) : T[i]; D[i] += a0 * C[i] / dt; B[i] += C[i] / dt * (was ? (1 + w) * T[i] - w * w / (1 + w) * was[i] : T[i]); }
+      const [ht, hb] = films(net, g, { ...opt, ambient: Ta }, mean(X)), rad = x => { const p = x + 273.15, a = Ta + 273.15; return e * (p * p + a * a) * (p + a); };
+      for (let i = 0; i < N; i++) if (area[i]) for (const [c, h] of [[i, ht], [(nl - 1) * N + i, hb]]) { const G = (h + rad(X[c])) * area[i]; D[c] += G; B[c] += G * Ta; }
+      o.chips.forEach((c, j) => { const G = c.body * (rad(X[n + j]) + (ht + hb) / 2); D[n + j] += G; B[n + j] += G * Ta; });
+      for (let c = 0; c < n; c++) if (!area[c % N]) { D[c] = 1; B[c] = Ta; X[c] = Ta; }
+      again(o.levels, D); cg(o.A, B, X, (opt.goal || 5e-3) * most, o.levels); was = T; T = X; t += dt; old = dt; yield out(k); dt = Math.min(dt * growth, Math.max(top, dt / 1.2));
+    }
+  }
+}
+/* New diagonals for a set of levels whose joins stay the same. */
+function again(L, D) {
+  L[0].D = D; for (let k = 0; k + 1 < L.length; k++) { const f = L[k], c = L[k + 1], d = f.D, o = f.own ||= outward(f), m = f.map, E = (c.own ||= outward(c)).slice(); for (let i = 0; i < f.n; i++) E[m[i]] += d[i] - o[i]; c.D = E; }
+  const e = L[L.length - 1]; if (e.chol) e.chol = cholesky(e);
+}
+const outward = A => { const o = new Float64Array(A.n); for (let i = 0; i < A.n; i++) for (let k = A.ptr[i]; k < A.ptr[i + 1]; k++) o[i] += A.val[k]; return o; };
 
 /* ---------- 5. Currents in the copper ----------
    One net at a time. `inject` maps pads ("U2.3", or "U14.2/7" for pins that act together) to amps entering the copper there;
@@ -569,4 +630,4 @@ function checkSheets(b, sheets) {
   const missing = [], changed = [], left = []; for (const [r, s] of seen) { const p = on.get(r); if (!p) { if (!s.dnp) missing.push(r); continue; } if (s.dnp && !p.dnp) { p.dnp = 1; } if (p.dnp) left.push(r); if (s.val && p.val && s.val !== p.val) changed.push(`${r} (${p.val} on the board, ${s.val} in the schematic)`); }
   return { sheets: sheets.length, missing, changed, left };
 }
-if (typeof module !== "undefined") module.exports = { copperGap, checkSheets, readBoard, rasterise, buildNetwork, solve, under, SUB, solveNet, weakSpots, newMaps, addToMaps, ipcAmps, rhoCu, csr, cg };
+if (typeof module !== "undefined") module.exports = { copperGap, checkSheets, readBoard, rasterise, buildNetwork, solve, warmUp, under, SUB, solveNet, weakSpots, newMaps, addToMaps, ipcAmps, rhoCu, csr, cg };

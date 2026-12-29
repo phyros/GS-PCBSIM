@@ -131,7 +131,7 @@ function guessSupply(b, s) {
 }
 
 function build(b, s, plan) {
-  const { supplies, volts = {}, amps = {}, looked = {}, eff = 0.88 } = plan, r = reach(b, s, supplies, volts), { V, feed, order } = r, id = s.id, heat = new Map(), nets = {}, rows = [], need = [];
+  const { supplies, volts = {}, amps = {}, looked = {}, eff = 0.88, level = {} } = plan, r = reach(b, s, supplies, volts), { V, feed, order } = r, id = s.id, heat = new Map(), nets = {}, rows = [], need = [];
   const part = i => b.parts[i], put = (i, w, basis, note, chip) => { const h = heat.get(i) || { ref: part(i).ref, i, watts: 0, basis, note, chip }; h.watts += w; if (basis === "a") h.basis = "a"; if (chip) h.chip = chip; heat.set(i, h); };
   const inj = (net, pads, a, tie) => { if (!a || !pads.length) return; const n = nets[b.nets[net]] = nets[b.nets[net]] || {}, ks = [...new Set(pads.map(id))]; if (tie && ks.length > 1) { const ref = part(pads[0].c).ref, k = ref + "." + [...new Set(pads.map(p => p.n))].join("/"); n[k] = (n[k] || 0) + a; } else for (const k of ks) n[k] = (n[k] || 0) + a / ks.length; };
   const I = new Map(), draw = (k, a) => I.set(k, (I.get(k) || 0) + a);
@@ -142,7 +142,7 @@ function build(b, s, plan) {
     if (!p) return []; const seen = s.onNet[p.net]; if (s.gnd[p.net] || [...isoGnd.values()].some(m => m[0].net === p.net)) return [p];
     for (const q of seen) if (q.c !== p.c && /^(Q|T|U)/.test(part(q.c).ref)) { const g = s.at[q.c].filter(x => s.gnd[x.net]); if (g.length) return g; } return [];
   };
-  const row = (o, i, net, pins, a, basis, note, share = 1) => { const key = part(i).ref + "|" + b.nets[net], user = amps[key]; if (user !== undefined) { a = user; basis = looked[key] ? "l" : "u"; note = looked[key] ? tr`Looked up by Claude, check it` : tr`Entered by you`; } rows.push({ share, key, ref: part(i).ref, val: part(i).val, net: b.nets[net], volts: V.get(net), amps: a, basis, note, kind: o }); draw(net, a); inj(net, pins, -a); return a; };
+  const row = (o, i, net, pins, a, basis, note, share = 1) => { const key = part(i).ref + "|" + b.nets[net], user = amps[key]; if (user !== undefined) { a = user; basis = looked[key] ? "l" : "u"; note = looked[key] ? tr`Looked up by Claude, check it` : tr`Entered by you`; } const on = { chip: level.chips, relay: level.relays, lamp: level.lamps }[o] ?? 1; a *= on; if (!on) note = tr`Off in this mode`; rows.push({ on, share, key, ref: part(i).ref, val: part(i).val, net: b.nets[net], volts: V.get(net), amps: a, basis, note, kind: o }); draw(net, a); inj(net, pins, -a); return a; };
   // 1. loads
   for (const l of s.loads) {
     if (!V.has(l.net)) continue; const v = V.get(l.net), p = part(l.i), text = p.val + " " + p.fp;

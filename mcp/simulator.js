@@ -7,7 +7,7 @@ const ROOT = path.join(__dirname, "..");
 let posted = [], onNote = () => {};
 const postMessage = m => { if (m.note) onNote(m.note); else posted.push(m); };
 /* One function rather than a vm context, where every use of Math in the solver would take a slow path. "module" is hidden, so that the files behave as on the page. */
-const page = new Function("postMessage", "importScripts", "module", "let onmessage;\n" + ["i18n.js", "engine.js", "autoload.js", "worker.js", "pdf.js", "review.js", "project.js"].map(f => fs.readFileSync(path.join(ROOT, f), "utf8")).join("\n") +
+const page = new Function("postMessage", "importScripts", "module", "let onmessage;\n" + ["i18n.js", "engine.js", "autoload.js", "worker.js", "pdf.js", "signals.js", "review.js", "project.js"].map(f => fs.readFileSync(path.join(ROOT, f), "utf8")).join("\n") +
   "\nreturn { ask: data => onmessage({ data }), stop: () => { latest = -1; }, tr, trs, setLanguage, language, LOCALE, LEVELS, survey, guessSupply, build, review, reviewPdf, countText, brush, boardBox, Project };")(postMessage, () => {});
 const { tr } = page;
 
