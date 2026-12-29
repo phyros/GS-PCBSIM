@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>GS-PCBSIM</AssemblyName>
     <RootNamespace>GsPcbsim</RootNamespace>
-    <Version>1.5.0</Version>
+    <Version>1.6.0</Version>
     <Product>GS-PCBSIM</Product>
     <AssemblyTitle>GS-PCBSIM</AssemblyTitle>
     <Description>KiCad board heat and current analyser</Description>
@@ -29,6 +29,7 @@
   <!-- The website and the WebView2 files travel inside the .exe. -->
   <ItemGroup>
     <EmbeddedResource Include="../index.html;../app.css;../*.js" Exclude="../example.js" LogicalName="web/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="icon-*.png" LogicalName="kicad/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../vendor/*" LogicalName="web/vendor/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/lib/net462/Microsoft.Web.WebView2.Core.dll" LogicalName="lib/Microsoft.Web.WebView2.Core.dll" />
     <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/lib/net462/Microsoft.Web.WebView2.WinForms.dll" LogicalName="lib/Microsoft.Web.WebView2.WinForms.dll" />

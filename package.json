@@ -1,6 +1,6 @@
 {
   "name": "gs-pcbsim",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Heat and current simulation of KiCad boards, as an MCP server for Claude",
   "license": "MIT",
   "private": true,

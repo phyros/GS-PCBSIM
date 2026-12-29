@@ -18,12 +18,14 @@ jobs:
           dotnet-version: 8.0.x
       - run: node test/check.js && node test/outline.js && node test/auto.js && node test/diagram.js && node test/signals.js && node test/models.js && node test/time.js && node test/language.js
       - run: dotnet build windows/GS-PCBSIM.csproj -c Release -o build
-      - run: pip install playwright pillow
+      - run: pip install playwright pillow kicad-python
       - name: Test the .exe on its own, without the files next to it
         run: |
           mkdir alone
           cp build/GS-PCBSIM.exe alone/
           python windows/test.py alone/GS-PCBSIM.exe
+      - name: Test the button for KiCad
+        run: python windows/test_kicad.py alone/GS-PCBSIM.exe
       - name: Test the automatic update, with a stand-in for GitHub
         run: |
           dotnet build windows/GS-PCBSIM.csproj -c Release -o newer -p:Version=99.0.0

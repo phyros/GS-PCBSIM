@@ -31,9 +31,18 @@ static class Program
         };
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        try { Run(Unpack()); }
+        if (KicadButton.Pressed) { KicadButton.Press(); return; }
+        try
+        {
+            if (Asked() is { } board && Handover.Send(board)) return;
+            KicadButton.Refresh();
+            Run(Unpack());
+        }
         catch (Exception e) { MessageBox.Show(Say("GS-PCBSIM could not start.", "GS-PCBSIM no se pudo iniciar.") + "\n\n" + e.Message, "GS-PCBSIM", MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
+
+    /* A board given on the command line, as KiCad's button and "Open with" do. */
+    internal static string? Asked() => Environment.GetCommandLineArgs().Skip(1).Where(a => !a.StartsWith("--")).Select(a => { try { return Linked.Board(Path.GetFullPath(a)); } catch { return null; } }).FirstOrDefault(a => a != null);
 
     /* The window's own messages follow the language of Windows. The page has its own switch. */
     internal static string Say(string english, string spanish) => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "es" ? spanish : english;
@@ -67,6 +76,9 @@ sealed class Window : Form
     const string Address = "gs-pcbsim.example";           // a reserved name, so it can never be a real address
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
     readonly string files;
+    string? asked = Program.Asked();                      // a board to open once the page is ready
+    Linked? linked;
+    bool ready;
 
     public Window(string files)
     {
@@ -79,7 +91,30 @@ sealed class Window : Form
         Size = new Size(Math.Min(room.Width, room.Width * 9 / 10), Math.Min(room.Height, room.Height * 9 / 10));
         MinimumSize = new Size(420, 480);
         Controls.Add(view);
-        Load += async (_, _) => await Open();
+        Load += async (_, _) => { _ = Handover.Listen(Take); await Open(); };
+    }
+
+    /* A board from KiCad's button, while this window is open. */
+    void Take(string board)
+    {
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+        if (ready) linked!.Open(board); else asked = board;
+    }
+
+    /* What the page asks for. Only the app itself is ever shown here. */
+    void Hear(string message)
+    {
+        if (new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(message) is not System.Collections.Generic.Dictionary<string, object> m) return;
+        string Of(string key) => m.TryGetValue(key, out var v) ? v as string ?? "" : "";
+        switch (Of("kind"))
+        {
+            case "ready": ready = true; linked!.Tell(KicadButton.Status()); if (asked != null) linked.Open(asked); asked = null; break;
+            case "open": if (!linked!.Open(Of("path"))) linked.Tell(new { kind = "gone", path = Of("path") }); break;
+            case "close": linked!.Close(); break;
+            case "add": linked!.Tell(KicadButton.Add(Of("language") == "es")); break;
+            case "remove": linked!.Tell(KicadButton.Remove()); break;
+        }
     }
 
     async Task Open()
@@ -116,7 +151,9 @@ sealed class Window : Form
             if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var to) && to.Host == Address) return;
             e.Cancel = true;
         };
-        await web.AddScriptToExecuteOnDocumentCreatedAsync("window.kicadModels = " + new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(KiCad.Serve(web)) + ";");
+        await web.AddScriptToExecuteOnDocumentCreatedAsync("window.kicadModels = " + new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(KiCad.Serve(web)) + "; window.kicadLink = true;");
+        linked = new Linked(web, "https://" + Address);
+        web.WebMessageReceived += (_, e) => { if (Uri.TryCreate(e.Source, UriKind.Absolute, out var from) && from.Host == Address) Hear(e.TryGetWebMessageAsString()); };
         web.Navigate($"https://{Address}/index.html");
         if (await Updater.Run() is { } update && !IsDisposed) Tell(update);
     }

@@ -181,7 +181,7 @@ function calculate() {
 const around = () => ({ stack: stack(), plating: 0.018, vertical: S.vertical === "1" });
 const netOf = pin => { const k = pin.lastIndexOf("."), i = ref2i.get(pin.slice(0, k)), p = B.pads.find(p => p.c === i && p.n === pin.slice(k + 1)); return p ? B.nets[p.net] : null; };
 worker.onmessage = ({ data: d }) => {
-  if (d.board) { B = d.board; const a = adding, b = B; if (a && a.files) Models.keep(a.id, b, a.files, a.pcb).catch(() => {}).then(() => { if (adding === a && B === b) ready(d); }); else ready(d); return; }
+  if (d.board) { const a = adding, b = d.board, go = () => { B = b; ready(d); }; if (a && a.files) Models.keep(a.id, b, a.files, a.pcb).catch(() => {}).then(() => { if (adding === a) go(); }); else go(); return; }
   if (d.note) { $("note").textContent = d.note; return; }
   if (d.moment || d.timed) return timeNews(d); if (d.compared) return modeNews(d);
   if (d.run !== undefined && d.run !== run) return;
@@ -409,9 +409,9 @@ function ready(d) {
   S = { ...fresh(), ...(a.state || { ambient: canReview ? 70 : 25, loads: canReview ? "review" : "auto", tab: canReview ? "review" : "power" }) };
   if (!S.modes) { S.modes = [{ id: "m1", kind: "normal", name: "", set: null }]; S.on = "m1"; } line = null; moment = null; comparing = false;
   if (!a.state) S.stack = stackFor(); if (!S.supplies) { const g = found.guess.find(c => c.score > 0); S.supplies = g ? [{ pin: g.pin, net: g.net, volts: g.volts, sure: g.sure }] : []; }
-  S.supplies = S.supplies.filter(u => netOf(u.pin) === u.net); S.layer = Math.min(S.layer, B.layers.length - 1); if (S.net && !B.nets.includes(S.net)) S.net = "";
-  now = { id: a.id, name: a.name, when: a.keep || Date.now(), line: a.line || "", thumb: a.thumb || "" }; base = a.name; askErr = "";
-  if (a.isNew) Project.save({ ...now, state: S }, B); show(true); buildPaths(); both.open(B, box, paths, a.id); fit(); form1(); refresh(); calculate();
+  if (a.again) tidy(); S.supplies = S.supplies.filter(u => netOf(u.pin) === u.net); S.layer = Math.min(S.layer, B.layers.length - 1); if (S.net && !B.nets.includes(S.net)) S.net = "";
+  now = { id: a.id, name: a.name, when: a.keep || Date.now(), line: a.line || "", thumb: a.thumb || "", ...(a.link ? { link: a.link } : {}) }; base = a.name; askErr = "";
+  const eye = a.again && !$("work").hidden ? view : null; if (a.isNew) Project.save({ ...now, state: S }, B); show(true); buildPaths(); both.open(B, box, paths, a.id); if (eye) view = eye; else fit(); live(); form1(); refresh(); calculate();
 }
 function show(work) { $("home").hidden = work; $("top").hidden = !work; $("work").hidden = !work; $("both").hidden = true; if (!work) { run++; stopJobs(); $("note").textContent = ""; projects(); } scrollTo(0, 0); }
 function keep(line) {
@@ -426,13 +426,15 @@ async function projects() {
   $("saved").innerHTML = rows.map(p => `<div class="proj"><button data-open="${esc(p.id)}">${/^data:image\/png;base64,[\w+/=]+$/.test(p.thumb || "") ? `<img alt="" src="${p.thumb}">` : p.id === "sample" ? `<img alt="" src="sample.png">` : "<i></i>"}<span><b>${esc(p.name)}</b><small>${p.id === "sample" ? tr`Example, with reviewed loads.` : tr`Added ${new Date(p.when).toLocaleDateString(LOCALE[language()], { day: "numeric", month: "long" })}.`} ${esc(lineText(p.line))}</small></span></button>${p.id === "sample" ? "" : `<button data-del="${esc(p.id)}" aria-label="${tr`Remove ${esc(p.name)}`}">${tr`Remove`}</button>`}</div>`).join("") || `<p>${tr`No projects yet.`}</p>`;
   $("where").textContent = Project.stays() ? tr`Projects are kept in this browser on this device.` : tr`This browser does not allow saving, so projects last until you close the page.`;
 }
-const tell = t => { $("say").className = ""; $("say").textContent = t; }, trouble = t => { adding = null; show(false); $("say").className = "bad"; $("say").textContent = t; };
+const tell = t => { $("say").className = ""; $("say").textContent = t; }, trouble = t => { adding = null; show(false); $("say").className = "bad"; $("say").textContent = t; next(); };
 $("saved").onclick = async e => {
   const o = e.target.closest("[data-open]"), x = e.target.closest("[data-del]");
   if (x) { if (x.dataset.sure) { await Project.remove(x.dataset.del); Models.remove(x.dataset.del); projects(); } else { x.dataset.sure = 1; x.textContent = tr`Remove for good?`; } return; }
-  if (!o || adding) return; const id = o.dataset.open, item = (await Project.list()).find(p => p.id === id); adding = { id, name: item ? item.name : EXAMPLE, state: item && item.state, line: item && item.line, thumb: item && item.thumb, keep: item && item.when };
-  try { tell(tr`Opening ${adding.name}`); if (id === "sample") { const r = await fetch("board.json"); if (!r.ok) throw 0; worker.postMessage({ load: await r.json() }); } else { const b = await Project.board(id); if (!b) return trouble(tr`This browser no longer holds that project. Add it again.`); worker.postMessage({ load: b }); } } catch { trouble(tr`The project could not be opened. Reload the page and try again.`); }
-};
+  if (!o || adding) return; const id = o.dataset.open, item = (await Project.list()).find(p => p.id === id); adding = { id, name: item ? item.name : EXAMPLE, state: item && item.state, line: item && item.line, thumb: item && item.thumb, keep: item && item.when }; if (item && item.link && linking) { asked = item.link; tell(tr`Opening ${item.name}`); adding = null; return host({ kind: "open", path: item.link }); }
+  await stored(id); };
+async function stored(id) {
+  drop(); try { tell(tr`Opening ${adding.name}`); if (id === "sample") { const r = await fetch("board.json"); if (!r.ok) throw 0; worker.postMessage({ load: await r.json() }); } else { const b = await Project.board(id); if (!b) return trouble(tr`This browser no longer holds that project. Add it again.`); worker.postMessage({ load: b }); } } catch { trouble(tr`The project could not be opened. Reload the page and try again.`); }
+}
 async function add(files) {
   $("which").replaceChildren(); tell(tr`Reading the files`);
   try {
@@ -440,22 +442,56 @@ async function add(files) {
     if (b.length === 1) return start(got, b[0]); tell(tr`Which board?`); for (const f of b.slice(0, 30)) { const q = document.createElement("button"); q.textContent = Project.base(f.path); const w = document.createElement("small"); w.textContent = f.path.split("/").slice(-3, -1).join("/"); q.append(w); q.onclick = () => { $("which").replaceChildren(); start(got, f).catch(() => trouble(tr`That board could not be read.`)); }; $("which").append(q); }
   } catch (e) { trouble(e instanceof Error && e.message ? e.message : tr`Those files could not be read.`); }
 }
-async function start(files, pcb) { tell(tr`Reading ${Project.base(pcb.path)}`); const p = await Project.load(files, pcb); adding = { id: "p" + Date.now().toString(36), name: p.name, isNew: true, files, pcb: pcb.path }; worker.postMessage({ load: p.text, name: p.name, sheets: p.sheets }); }
+async function start(files, pcb) { drop(); tell(tr`Reading ${Project.base(pcb.path)}`); const p = await Project.load(files, pcb); adding = { id: "p" + Date.now().toString(36), name: p.name, isNew: true, files, pcb: pcb.path }; worker.postMessage({ load: p.text, name: p.name, sheets: p.sheets }); }
 for (const i of ["dir", "file"]) $(i).onchange = e => { const f = [...e.target.files]; e.target.value = ""; if (f.length) add(f); };
 let over = 0; const mark = v => $("drop").classList.toggle("over", v); addEventListener("dragenter", e => { e.preventDefault(); over++; mark(true); }); addEventListener("dragleave", () => { if (--over <= 0) { over = 0; mark(false); } });
 addEventListener("dragover", e => e.preventDefault()); addEventListener("drop", async e => { e.preventDefault(); over = 0; mark(false); const p = Project.dropped(e.dataTransfer); if ($("home").hidden) show(false); add(await p); });
-$("back").onclick = () => { tell(""); clearTimeout(saver); if (now) Project.save({ ...now, state: S }).then(projects); now = null; show(false); };
+$("back").onclick = () => { tell(""); clearTimeout(saver); if (now) Project.save({ ...now, state: S }).then(projects); now = null; drop(); show(false); };
+
+/* ---------- a board opened from KiCad, in the Windows application ---------- */
+/* The application sends {kind: "board", id, path, files: [{path, url}]} when a board is opened and again each time it is saved in KiCad. */
+const linking = !!(self.kicadLink && self.chrome && chrome.webview), host = m => { if (linking) chrome.webview.postMessage(JSON.stringify(m)); };
+let linked = "", asked = "", waiting = null, buttons = null, readAt = "";          // linked: the path of the board that is followed
+function drop() { if (linked) host({ kind: "close" }); linked = ""; waiting = null; }
+function live() { $("live").hidden = !linked; if (linked) $("live").textContent = tr`Linked to KiCad. Read at ${readAt}, and read again each time you save there.`; next(); }
+const next = () => { const m = waiting; waiting = null; if (m) setTimeout(follow, 0, m); };
+/* Entries for parts and pins that a new version of the board no longer has. */
+function tidy() {
+  const fine = q => { q.flows = q.flows.filter(f => netOf(f.from) && netOf(f.from) === netOf(f.to)); q.watts = Object.fromEntries(Object.entries(q.watts).filter(([r]) => ref2i.has(r))); q.supplies = (q.supplies || []).filter(u => netOf(u.pin) === u.net); };
+  const had = S.supplies.length, g = found.guess.find(c => c.score > 0); fine(S); if (had && !S.supplies.length && g) S.supplies = [{ pin: g.pin, net: g.net, volts: g.volts, sure: g.sure }];
+  for (const m of S.modes) { m.out = null; if (m.set) { fine(m.set); if (!m.set.supplies.length) m.set.supplies = structuredClone(S.supplies); } } if (S.stack === "jlc" && B.layers.length !== 4) S.stack = stackFor();
+}
+async function follow(m) {
+  if (adding) { waiting = m; return; } adding = { id: m.id }; const same = now && now.id === m.id; if (now && !same) { clearTimeout(saver); await Project.save({ ...now, state: S }); }
+  try {
+    const files = m.files.map(f => { const get = async as => { const r = await fetch(f.url); if (!r.ok) throw new Error(tr`${Project.base(f.path)} could not be read. Save it in KiCad again.`); return r[as](); }; return { path: f.path, text: () => get("text"), bytes: () => get("arrayBuffer") }; }), pcb = files[0], item = same ? { ...now, state: S } : (await Project.list()).find(p => p.id === m.id);
+    linked = m.path; asked = ""; if (!same) tell(tr`Reading ${Project.base(pcb.path)}`); $("note").textContent = tr`Reading ${Project.base(pcb.path)}`; const p = await Project.load(files, pcb);
+    readAt = new Date().toLocaleTimeString(LOCALE[language()], { hour: "2-digit", minute: "2-digit" }); stopJobs(); if (!same) now = null;
+    adding = { id: m.id, name: p.name, isNew: true, again: !!(item && item.state), state: same ? S : item && item.state, line: item && item.line, thumb: item && item.thumb, files, pcb: pcb.path, link: m.path }; worker.postMessage({ load: p.text, name: p.name, sheets: p.sheets });
+  } catch (e) { trouble(e.message); }
+}
+function kicad() {
+  $("kicad").hidden = !buttons; if (!buttons) return; const v = buttons.versions, on = v.filter(k => k.installed), off = on.filter(k => !k.api), names = l => l.map(k => k.version).join(", ");
+  $("k-say").textContent = !v.length ? tr`KiCad 9 or later was not found on this computer. Start KiCad once and then open this window again.` : !on.length ? tr`Puts a button in the toolbar of KiCad's PCB editor that opens the current board here. The board is read again each time you save it there.` : tr`The button is in KiCad ${names(on)}. If you don't see it in the PCB editor, restart KiCad.`;
+  $("k-api").hidden = !off.length; $("k-api").textContent = tr`One step is left in KiCad ${names(off)}: open Preferences, choose Plugins, turn on “Enable KiCad API” and restart KiCad.`;
+  $("k-add").hidden = !v.length || on.length === v.length; $("k-cut").hidden = !on.length; $("k-err").textContent = buttons.error ? tr`That did not work: ${buttons.error}` : "";
+}
+$("k-add").onclick = () => host({ kind: "add", language: language() }); $("k-cut").onclick = () => host({ kind: "remove" });
+if (linking) chrome.webview.addEventListener("message", ({ data: m }) => {
+  if (m.kind === "button") { buttons = m; kicad(); } else if (m.kind === "board") follow(m);
+  else if (m.kind === "gone" && m.path === asked) { asked = ""; Project.list().then(l => { const p = l.find(p => p.link === m.path); if (!p) return; adding = { id: p.id, name: p.name, state: p.state, line: p.line, thumb: p.thumb, keep: p.when, link: p.link }; stored(p.id); }); }
+});
 
 /* ---------- language ---------- */
 const fixedText = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (walker.nextNode()) { const n = walker.currentNode, s = n.data.trim(); if (s && !n.parentElement.closest("script,.lang")) fixedText.push([n.data, x => { n.data = x; }]); }
 for (const e of document.querySelectorAll("[aria-label]:not(.lang)")) fixedText.push([e.getAttribute("aria-label"), x => e.setAttribute("aria-label", x)]); fixedText.push([document.title, x => { document.title = x; }]);
 function applyLanguage() {
   document.documentElement.lang = language(); for (const e of document.querySelectorAll(".lang")) e.value = language(); worker.postMessage({ lang: language() });
-  for (const [s, set] of fixedText) set(s.replace(s.trim(), trs(s.trim())));
+  for (const [s, set] of fixedText) set(s.replace(s.trim(), trs(s.trim()))); kicad(); if (now) live();
 }
 for (const e of document.querySelectorAll(".lang")) e.onchange = () => {
   setLanguage(e.value); applyLanguage(); askErr = pdfErr = ""; if (!adding) tell($("which").childElementCount ? tr`Which board?` : "");
   if (!B || !now) return projects(); form1(); if (line && !line.done) line = null; if (cur && cur.failed.length || !complete()) { refresh(); calculate(); } else { prepare(); refresh(); }      // messages about nets come from the worker, so those need a new calculation
 };
-applyLanguage(); projects();
+applyLanguage(); projects(); host({ kind: "ready" });
 }

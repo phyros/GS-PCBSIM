@@ -6,6 +6,10 @@ An MCP server that lets Claude read a KiCad board, calculate how hot it gets and
 
 > Which tracks are too narrow if the motor on J5 draws 3 A?
 
+> How long can the motor run before a chip gets too hot? Start cold, at 40 °C.
+
+> Compare idle with worst case, then explain how the board works and save its diagram as a PDF.
+
 > Show me the current on the bottom layer, then save the review as a PDF in Spanish.
 
 ![Temperature map drawn by the MCP server, with the regulator at 114 °C and the other warm parts labelled](docs/mcp-heat.png)
@@ -46,9 +50,13 @@ The server can't be added to Claude on the web or on a phone, because those reac
 | `inspect_board` | Reads supplies, rails and loads, and says which figures are guesses |
 | `simulate_board` | Calculates temperatures and copper currents, and lists dangers and problems with their fixes |
 | `board_picture` | Draws one copper layer, coloured by heat or by current |
+| `compare_modes` | Puts operating modes side by side, such as normal, idle and worst case: watts, average, hottest part and chips past their limit |
+| `heat_over_time` | Runs a series of modes and tells how fast the board warms up, when a chip passes its limit and for how long. Can draw the heat map of one moment |
+| `board_diagram` | Explains how the board works: how power reaches each part, and which chips and connectors are joined by which signals |
+| `save_diagram` | Saves that diagram as a PDF or SVG, with your own names and groups. It never replaces a file |
 | `save_review_pdf` | Saves the review as a PDF, beside the board unless you name another place. It never replaces a file |
 
-Every tool but the last only reads. You can tell Claude the supply voltage, the current or heat of a part, the air temperature, the layer thicknesses and more. Give it the project folder rather than the board file alone, because the schematic helps to find the loads. The findings and the PDF can be in English or Spanish.
+The tools whose names start with `save` write a file, the others only read. You can tell Claude the supply voltage, the current or heat of a part, the air temperature, the layer thicknesses, the operating mode and more. Give it the project folder rather than the board file alone, because the schematic helps to find the loads. The findings and the PDF can be in English or Spanish.
 
 ![Current on the top layer drawn by the MCP server, with arrows and the narrowest places in percent of the guideline](docs/mcp-current.png)
 
@@ -67,6 +75,17 @@ The same calculation also comes as a Windows application and as a website, where
 From version 1.2.0 it keeps itself up to date: at each start it asks GitHub for the latest release, downloads a newer one, checks its SHA-256 and replaces its own file. A strip in the window then offers a restart. The update check sends nothing about you or your boards. Start it with `--no-update` to turn this off.
 
 [Download the latest release](../../releases/latest). GitHub builds the file and tests it on Windows after every change to the code. To build it yourself, install the .NET 8 SDK and run `dotnet build windows/GS-PCBSIM.csproj -c Release -o build`. The file is not signed, so Windows may warn before the first start.
+
+### Button in KiCad
+
+The Windows application can put a button in the toolbar of KiCad's PCB editor, for KiCad 9 and later:
+
+1. In the application, under **Button in KiCad**, press **Add the button to KiCad**.
+2. In KiCad, open **Preferences**, choose **Plugins**, turn on **Enable KiCad API** and restart KiCad.
+
+The button opens the board of the PCB editor, as it was last saved. After that, each time you save the board or its schematic in KiCad, the application reads it again and recalculates. Your loads, modes, block names and groups stay.
+
+The button is a plugin in `Documents\KiCad\<version>\plugins\gs-pcbsim`. It asks KiCad only which board is open, and changes nothing in it. **Remove the button** takes the folder away. You can also open a board with `GS-PCBSIM.exe "C:\Boards\Motor\motor.kicad_pcb"`.
 
 ### Website
 
@@ -159,12 +178,13 @@ A menu at the top right switches the page, the review and the PDF between Englis
 - sheet.js: writes the diagram as SVG and PDF.
 - modes.js: what an operating mode holds, and the chart of heat over time.
 - models.js: finds and keeps the 3D models. model-worker.js: turns STEP and VRML files into triangles, with the libraries in vendor/. windows/KiCad.cs: finds the KiCad on the computer.
+- windows/KicadButton.cs, KicadApi.cs: the button in KiCad, and the question it asks KiCad. Linked.cs, Handover.cs: follow a board that was opened that way, and pass it to the open window.
 - solid.js: the board in 3D, with WebGL and no library. both.js: the split view, and what a click in one half does in the other.
 - signals.js: measures pairs, distances to capacitors, pull-ups and gaps in planes.
 - review.js, pdf.js: turn the result into a list of dangers, problems and points to check with fixed rules, and write it as a PDF.
 - example.js, board.json, sample.png: an optional example board with loads reviewed part by part. They are kept out of this public repository, and the page works without them.
 - i18n.js: the Spanish version of every text, and the language switch.
-- windows/: the Windows application, and the test that drives it.
+- windows/: the Windows application, and the tests that drive it.
 - test/check.js: the solver against known answers. test/auto.js: automatic loads against the reviewed ones, and pin names read from the schematic. test/diagram.js: the blocks and links of a small board. test/language.js: every text has a Spanish version. test/mcp.js: the MCP server as a client sees it.
 
 "Look up with Claude" appears only when the page runs inside Claude.

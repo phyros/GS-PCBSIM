@@ -4,7 +4,7 @@
   "display_name": "GS-PCBSIM",
   "version": "0.0.0",
   "description": "See how hot a KiCad board gets and how current moves through its copper",
-  "long_description": "Reads KiCad boards on this computer, finds their supplies and loads, calculates temperatures and copper currents, and reviews them for dangers and problems. It can draw the board and save the review as a PDF.\n\nBoard files are read on this computer and are not uploaded. The figures, texts and pictures it returns become part of your conversation with Claude.\n\nTemperatures are estimates. They do not replace a safety check by a qualified engineer.",
+  "long_description": "Reads KiCad boards on this computer, finds their supplies and loads, calculates temperatures and copper currents, and reviews them for dangers and problems. It can compare operating modes, follow the heat over time, explain how a board works, draw the board, and save the review and a block diagram.\n\nBoard files are read on this computer and are not uploaded. The figures, texts and pictures it returns become part of your conversation with Claude.\n\nTemperatures are estimates. They do not replace a safety check by a qualified engineer.",
   "author": { "name": "phyros", "url": "https://github.com/phyros" },
   "repository": { "type": "git", "url": "https://github.com/phyros/GS-PCBSIM.git" },
   "documentation": "https://github.com/phyros/GS-PCBSIM#add-it-to-claude",
